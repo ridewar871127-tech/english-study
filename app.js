@@ -1364,13 +1364,16 @@
         const resp = await fetch("/api/arrange-windows", { method: "POST" });
         const data = await resp.json();
         if (data && data.ok) {
+          const appTag = data.kindleType === "new_msix" ? "신규 킨들 앱" : "킨들 PC 앱";
           showToastBanner(
             "success",
             data.kindleMoved
-              ? "📐 킨들 PC 앱(왼쪽 50%) · 원서 스튜디오(오른쪽 50%) 자동 정렬 완료!"
-              : "📐 스튜디오 창을 오른쪽 50%에 배치했습니다. (킨들 PC 앱을 실행하면 왼쪽에 자동 정렬됩니다)",
+              ? `📐 ${appTag}(왼쪽 50%) · 원서 스튜디오(오른쪽 50%) 자동 정렬 완료!`
+              : "📐 스튜디오 창을 오른쪽 50%에 배치했습니다. (킨들 앱을 열면 왼쪽에 자동 정렬됩니다)",
             ""
           );
+        } else if (data && data.message) {
+          showToastBanner("retry", `💡 ${data.message}`, "");
         }
       } catch (_) {
         showToastBanner("retry", "⚠️ 창 자동 정렬은 로컬 서버 실행 상태에서 작동합니다.", "");

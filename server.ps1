@@ -97,16 +97,152 @@ function Get-KindleClipboardSnapshot() {
 
 $Win32HelperCode = @"
 using System;
+using System.Text;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+
 public static class KindleWin32 {
+    public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
     [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+    [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr dpiContext);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT { public int Left, Top, Right, Bottom; }
+
+    public static void EnablePerMonitorDpi() {
+        try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch {}
+    }
+
+    public static bool HasInteractiveDesktop() {
+        int visibleCount = 0;
+        EnumWindows((h, l) => {
+            if (IsWindowVisible(h)) {
+                visibleCount++;
+                if (visibleCount >= 1) return false;
+            }
+            return true;
+        }, IntPtr.Zero);
+        return visibleCount > 0;
+    }
+
+    // Finds the best visible top-level Kindle window, prioritizing the new MSIX Kindle Reading App (KatxopoApp / WindowsApps)
+    // over UWP ApplicationFrameHost and Legacy Kindle.exe.
+    public static IntPtr FindKindleWindow(out string detectedKind) {
+        IntPtr bestNewMsix = IntPtr.Zero;
+        IntPtr bestUwp = IntPtr.Zero;
+        IntPtr bestLegacy = IntPtr.Zero;
+
+        EnumWindows((h, l) => {
+            if (!IsWindowVisible(h)) return true;
+            RECT r;
+            if (!GetWindowRect(h, out r)) return true;
+            bool isMin = IsIconic(h);
+            int w = r.Right - r.Left;
+            int ht = r.Bottom - r.Top;
+            if (!isMin && (w < 180 || ht < 120)) return true;
+
+            uint pid;
+            GetWindowThreadProcessId(h, out pid);
+            string pname = "";
+            string ppath = "";
+            try {
+                var p = Process.GetProcessById((int)pid);
+                pname = p.ProcessName ?? "";
+                try { ppath = p.MainModule != null ? (p.MainModule.FileName ?? "") : ""; } catch {}
+            } catch { return true; }
+
+            var sb = new StringBuilder(512);
+            GetWindowText(h, sb, 512);
+            string title = sb.ToString().Trim();
+
+            if (pname.Equals("Kindle", StringComparison.OrdinalIgnoreCase)) {
+                if (ppath.IndexOf("WindowsApps", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    ppath.IndexOf("KatxopoApp", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    ppath.IndexOf("AMZNKindle", StringComparison.OrdinalIgnoreCase) >= 0) {
+                    if (bestNewMsix == IntPtr.Zero) bestNewMsix = h;
+                } else {
+                    if (bestLegacy == IntPtr.Zero) bestLegacy = h;
+                }
+            } else if (pname.Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase) &&
+                       title.IndexOf("Kindle", StringComparison.OrdinalIgnoreCase) >= 0) {
+                if (bestUwp == IntPtr.Zero) bestUwp = h;
+            }
+            return true;
+        }, IntPtr.Zero);
+
+        if (bestNewMsix != IntPtr.Zero) { detectedKind = "new_msix"; return bestNewMsix; }
+        if (bestUwp != IntPtr.Zero)     { detectedKind = "uwp";      return bestUwp; }
+        if (bestLegacy != IntPtr.Zero)  { detectedKind = "legacy";   return bestLegacy; }
+        detectedKind = "none";
+        return IntPtr.Zero;
+    }
+
+    public static IntPtr FindStudioWindow() {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((h, l) => {
+            if (!IsWindowVisible(h)) return true;
+            var sb = new StringBuilder(512);
+            GetWindowText(h, sb, 512);
+            string title = sb.ToString();
+            if (title.IndexOf("Kindle English Book Studio", StringComparison.OrdinalIgnoreCase) >= 0) {
+                found = h;
+                return false;
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
 }
 "@
 try { Add-Type -TypeDefinition $Win32HelperCode -ErrorAction SilentlyContinue } catch {}
+try { [KindleWin32]::EnablePerMonitorDpi() } catch {}
+
+function Start-PreferredKindleApp() {
+    # 1. Prefer newly upgraded MSIX Amazon Kindle Reading App (v1.2+ / WindowsApps)
+    try {
+        $pkg = Get-AppxPackage -Name "AMZNKindle.AmazonKindleReadingApp*" -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($pkg -and $pkg.PackageFamilyName) {
+            Start-Process -FilePath "explorer.exe" -ArgumentList "shell:AppsFolder\$($pkg.PackageFamilyName)!App"
+            return "new_msix"
+        }
+    } catch {}
+
+    # 2. Fallback to Legacy Kindle for PC exe paths
+    $candidates = @(
+        "$env:LOCALAPPDATA\Amazon\Kindle\application\Kindle.exe",
+        "C:\Program Files\Amazon\Kindle\Kindle.exe",
+        "C:\Program Files (x86)\Amazon\Kindle\Kindle.exe"
+    )
+    $kExe = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($kExe) {
+        Start-Process -FilePath $kExe
+        return "legacy"
+    }
+    return "none"
+}
 
 function Invoke-ArrangeKindleWindows() {
+    if (-not [KindleWin32]::HasInteractiveDesktop()) {
+        return @{
+            ok             = $false
+            nonInteractive = $true
+            kindleMoved    = $false
+            studioMoved    = $false
+            kindleType     = "none"
+            message        = "창 반반 정렬은 폴더의 '킨들_공부_시작.bat'을 더블클릭해 실행했을 때 작동합니다! (Ctrl+C 복사 감지와 단어 사전은 현재 창에서도 정상 작동 중)"
+        }
+    }
+
     $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
     $halfW = [int][math]::Floor($area.Width / 2)
     $rightW = $area.Width - $halfW
@@ -114,39 +250,39 @@ function Invoke-ArrangeKindleWindows() {
     $kindleMoved = $false
     $studioMoved = $false
 
-    $kindleProc = Get-Process -Name "Kindle" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
-    if (-not $kindleProc) {
-        $candidates = @(
-            "$env:LOCALAPPDATA\Amazon\Kindle\application\Kindle.exe",
-            "C:\Program Files\Amazon\Kindle\Kindle.exe",
-            "C:\Program Files (x86)\Amazon\Kindle\Kindle.exe"
-        )
-        $kExe = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-        if ($kExe) {
-            Start-Process $kExe
-            Start-Sleep -Milliseconds 1800
-            $kindleProc = Get-Process -Name "Kindle" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+    $detectedKind = "none"
+    $kindleHwnd = [KindleWin32]::FindKindleWindow([ref]$detectedKind)
+    if ($kindleHwnd -eq [IntPtr]::Zero) {
+        $launched = Start-PreferredKindleApp
+        if ($launched -ne "none") {
+            for ($i = 0; $i -lt 14; $i++) {
+                Start-Sleep -Milliseconds 300
+                $kindleHwnd = [KindleWin32]::FindKindleWindow([ref]$detectedKind)
+                if ($kindleHwnd -ne [IntPtr]::Zero) { break }
+            }
         }
     }
 
-    if ($kindleProc) {
-        [KindleWin32]::ShowWindow($kindleProc.MainWindowHandle, 9) | Out-Null
-        [KindleWin32]::MoveWindow($kindleProc.MainWindowHandle, $area.Left, $area.Top, $halfW, $workH, $true) | Out-Null
+    if ($kindleHwnd -ne [IntPtr]::Zero) {
+        [KindleWin32]::ShowWindow($kindleHwnd, 9) | Out-Null
+        [KindleWin32]::MoveWindow($kindleHwnd, $area.Left, $area.Top, $halfW, $workH, $true) | Out-Null
         $kindleMoved = $true
     }
 
-    $studioProc = Get-Process -ErrorAction SilentlyContinue | Where-Object {
-        $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle -match 'Kindle English Book Studio'
-    } | Select-Object -First 1
-
-    if ($studioProc) {
-        [KindleWin32]::ShowWindow($studioProc.MainWindowHandle, 9) | Out-Null
-        [KindleWin32]::MoveWindow($studioProc.MainWindowHandle, $area.Left + $halfW, $area.Top, $rightW, $workH, $true) | Out-Null
-        [KindleWin32]::SetForegroundWindow($studioProc.MainWindowHandle) | Out-Null
+    $studioHwnd = [KindleWin32]::FindStudioWindow()
+    if ($studioHwnd -ne [IntPtr]::Zero) {
+        [KindleWin32]::ShowWindow($studioHwnd, 9) | Out-Null
+        [KindleWin32]::MoveWindow($studioHwnd, $area.Left + $halfW, $area.Top, $rightW, $workH, $true) | Out-Null
+        [KindleWin32]::SetForegroundWindow($studioHwnd) | Out-Null
         $studioMoved = $true
     }
 
-    return @{ ok = $true; kindleMoved = $kindleMoved; studioMoved = $studioMoved }
+    return @{
+        ok          = $true
+        kindleMoved = $kindleMoved
+        studioMoved = $studioMoved
+        kindleType  = $detectedKind
+    }
 }
 
 function Invoke-FreeKoreanTranslate([string]$Text) {
@@ -406,12 +542,24 @@ try {
 
         $path = $req.Url.LocalPath
         if ($path -eq "/api/ping") {
-            $okBytes = [System.Text.Encoding]::UTF8.GetBytes('{"ok":true}')
+            $isInter = $false
+            try { $isInter = [KindleWin32]::HasInteractiveDesktop() } catch {}
+            $pingObj = @{ ok = $true; interactive = $isInter }
+            $okBytes = [System.Text.Encoding]::UTF8.GetBytes(($pingObj | ConvertTo-Json -Compress))
             $res.ContentType = "application/json; charset=utf-8"
             $res.ContentLength64 = $okBytes.Length
             $res.OutputStream.Write($okBytes, 0, $okBytes.Length)
             $res.OutputStream.Close()
             continue
+        }
+
+        if ($path -eq "/api/shutdown" -and $req.HttpMethod -eq "POST") {
+            $byeBytes = [System.Text.Encoding]::UTF8.GetBytes('{"ok":true}')
+            $res.ContentType = "application/json; charset=utf-8"
+            $res.ContentLength64 = $byeBytes.Length
+            $res.OutputStream.Write($byeBytes, 0, $byeBytes.Length)
+            $res.OutputStream.Close()
+            break
         }
 
         if ($path -eq "/api/arrange-windows" -and $req.HttpMethod -eq "POST") {

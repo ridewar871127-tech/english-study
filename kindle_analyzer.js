@@ -26,7 +26,8 @@
         const bodyPassage = lines
           .slice(0, -1)
           .join(" ")
-          .replace(/^["“”]+|["“”]+$/g, "")
+          .replace(/^["“”‘’']+/, "")
+          .replace(/["“”‘’']+$/, "")
           .replace(/\s+/g, " ")
           .trim();
 
@@ -45,7 +46,7 @@
           cleanBook = pageMatch ? `${candidateTitle} ${pageMatch[0]}` : candidateTitle;
         }
 
-        if (bodyPassage.length >= 3) {
+        if (bodyPassage.length >= 2) {
           return { passage: bodyPassage, bookMeta: cleanBook };
         }
       }
@@ -282,11 +283,14 @@
 
   // ==================== 5. Single-Word / Short-Phrase Detector & Dictionary ====================
   function isSingleWordOrShortPhrase(text) {
-    const s = String(text || "").replace(/\s+/g, " ").trim();
+    const s = String(text || "")
+      .replace(/^[\s"“”‘’'([{]+|[\s"“”‘’')\]}…]+$/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
     if (!s || s.length > 38) return false;
     // If it ends with full sentence punctuation and has > 2 words, treat as sentence
     const words = s.split(/\s+/).filter(Boolean);
-    if (words.length === 1) return /^[A-Za-z][A-Za-z''-]*[.,!?;:"”']*$/.test(words[0]);
+    if (words.length === 1) return /^[A-Za-z][A-Za-z'’-]*[.,!?;:…]*$/.test(words[0]);
     if (words.length <= 3 && !/[.!?]$/.test(s)) return true;
     return false;
   }
