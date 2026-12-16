@@ -1,6 +1,6 @@
-# 🎧 Sitcom & Kindle English/Japanese Study Studio
+# 📖 Kindle English Book Studio & 🎧 Netflix Dictation Extensions
 
-미드 영어 받아쓰기(유튜브 공식 클립 · 쿠팡플레이 · 넷플릭스), 일본어 어순 조립 받아쓰기(넷플릭스), 그리고 **킨들(Kindle for PC) 영어원서 정독 스튜디오**와 **노션(Notion) 실시간 자동 단어·문법장**을 하나로 묶은 통합 어학 학습 도구입니다.
+킨들(Kindle for PC) 영어원서 실시간 정독 스튜디오(`http://localhost:8765`), 넷플릭스 영어 받아쓰기 확장 프로그램, 넷플릭스 일본어 어순 조립 확장 프로그램, 그리고 **노션(Notion) 실시간 자동 단어·문법장**을 통합한 어학 학습 도구입니다.
 
 ---
 
@@ -8,8 +8,8 @@
 
 | 폴더 / 파일 | 설명 |
 | :--- | :--- |
-| **`실행하기.bat`** / `server.ps1` | 별도 설치(Python/Node 불필요) 없이 더블클릭 한 번으로 실행되는 로컬 웹 스튜디오 서버 (`http://localhost:8765`) |
-| **`index.html` / `app.js` / `kindle_analyzer.js`** | 미드 공식 유튜브 클립 받아쓰기 + 쿠팡플레이 병행 모드 + **📖 킨들(Kindle PC) 실시간 영어원서 끊어읽기·문장구조·어휘 분석 스튜디오** |
+| **`실행하기.bat`** / `server.ps1` | 별도 설치(Python/Node 불필요) 없이 더블클릭 한 번으로 실행되는 **📖 킨들 영어원서 정독 전용 로컬 서버** (`http://localhost:8765`) |
+| **`index.html` / `app.js` / `kindle_analyzer.js`** | **📖 킨들(Kindle PC) 실시간 영어원서 정독 스튜디오** — `Ctrl+C` 복사 및 `Win+Shift+S` 캡처 자동 인식, 긴 문장 끊어읽기(직독직해), 문장구조 분해, 어휘 풀이 및 노션 자동 저장 |
 | **`netflix-dictation-extension/`** | **넷플릭스 영어 받아쓰기 크롬/엣지 확장 프로그램 (`v1.2.1`)** — 대사별 자동 멈춤, 타이핑 채점, 한·영 자막 매칭, AI 심층 해설, 정밀 이어하기, 노션 실시간 연동 |
 | **`netflix-jp-dictation-extension/`** | **넷플릭스 일본어 어순 조립 확장 프로그램 (`v1.1.1`)** — 섞인 일본어 단어 블록 순서 맞추기(`① 어절 묶음 ↔ ② 조사 분리`), 초보자 전 단어·문장구조 해설, 노션 실시간 연동 |
 | **`노션_자동연동_설정가이드.md`** | 2분 만에 끝나는 무료 노션(Notion) 실시간 단어·문법장 자동 저장 연결 안내서 |

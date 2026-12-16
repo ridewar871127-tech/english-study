@@ -208,7 +208,7 @@ $listener.Prefixes.Add($url)
 $listener.Start()
 
 Write-Host "=====================================================" -ForegroundColor Cyan
-Write-Host "  미드 영어 받아쓰기 스튜디오 서버가 실행되었습니다!" -ForegroundColor Green
+Write-Host "  📖 킨들 영어원서 정독 & 노션 단어장 스튜디오 실행됨!" -ForegroundColor Green
 Write-Host "  접속 주소: $url" -ForegroundColor Yellow
 Write-Host "  종료하려면 이 창을 닫거나 Ctrl+C를 누르세요." -ForegroundColor Gray
 Write-Host "=====================================================" -ForegroundColor Cyan
