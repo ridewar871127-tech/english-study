@@ -45,9 +45,9 @@ function Get-KindleClipboardSnapshot() {
     try {
         if ([System.Windows.Forms.Clipboard]::ContainsText()) {
             $txt = ([System.Windows.Forms.Clipboard]::GetText()).Trim()
-            if ($txt.Length -ge 6 -and $txt.Length -le 4500) {
-                # Ignore URLs, API tokens, or non-English snippets
-                if ($txt -notmatch '^(https?://|ntn_|secret_|AIza|sk-)' -and $txt -match '[a-zA-Z]{3,}') {
+            if ($txt.Length -ge 2 -and $txt.Length -le 4500) {
+                # Ignore URLs, API tokens, file paths, or non-English snippets
+                if ($txt -notmatch '^(https?://|ntn_|secret_|AIza|sk-|[A-Za-z]:\\)' -and $txt -match '[a-zA-Z]{2,}') {
                     $h = Get-QuickSha256 ([System.Text.Encoding]::UTF8.GetBytes($txt))
                     return @{ ok = $true; kind = "text"; hash = "txt_$h"; text = $txt }
                 }
@@ -93,6 +93,185 @@ function Get-KindleClipboardSnapshot() {
         }
     } catch {}
     return @{ ok = $true; kind = "empty"; hash = "" }
+}
+
+$Win32HelperCode = @"
+using System;
+using System.Runtime.InteropServices;
+public static class KindleWin32 {
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+}
+"@
+try { Add-Type -TypeDefinition $Win32HelperCode -ErrorAction SilentlyContinue } catch {}
+
+function Invoke-ArrangeKindleWindows() {
+    $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $halfW = [int][math]::Floor($area.Width / 2)
+    $rightW = $area.Width - $halfW
+    $workH = $area.Height
+    $kindleMoved = $false
+    $studioMoved = $false
+
+    $kindleProc = Get-Process -Name "Kindle" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+    if (-not $kindleProc) {
+        $candidates = @(
+            "$env:LOCALAPPDATA\Amazon\Kindle\application\Kindle.exe",
+            "C:\Program Files\Amazon\Kindle\Kindle.exe",
+            "C:\Program Files (x86)\Amazon\Kindle\Kindle.exe"
+        )
+        $kExe = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if ($kExe) {
+            Start-Process $kExe
+            Start-Sleep -Milliseconds 1800
+            $kindleProc = Get-Process -Name "Kindle" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+        }
+    }
+
+    if ($kindleProc) {
+        [KindleWin32]::ShowWindow($kindleProc.MainWindowHandle, 9) | Out-Null
+        [KindleWin32]::MoveWindow($kindleProc.MainWindowHandle, $area.Left, $area.Top, $halfW, $workH, $true) | Out-Null
+        $kindleMoved = $true
+    }
+
+    $studioProc = Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle -match 'Kindle English Book Studio'
+    } | Select-Object -First 1
+
+    if ($studioProc) {
+        [KindleWin32]::ShowWindow($studioProc.MainWindowHandle, 9) | Out-Null
+        [KindleWin32]::MoveWindow($studioProc.MainWindowHandle, $area.Left + $halfW, $area.Top, $rightW, $workH, $true) | Out-Null
+        [KindleWin32]::SetForegroundWindow($studioProc.MainWindowHandle) | Out-Null
+        $studioMoved = $true
+    }
+
+    return @{ ok = $true; kindleMoved = $kindleMoved; studioMoved = $studioMoved }
+}
+
+function Invoke-FreeKoreanTranslate([string]$Text) {
+    if (-not $Text) { return "" }
+    try {
+        $q = [System.Uri]::EscapeDataString($Text.Trim())
+        $uri = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ko&dt=t&q=$q"
+        $resp = Invoke-WebRequest -Uri $uri -Headers @{"User-Agent"="Mozilla/5.0"} -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop
+        $raw = [System.Text.Encoding]::UTF8.GetString($resp.RawContentStream.ToArray())
+        $arr = $raw | ConvertFrom-Json
+        $sb = New-Object System.Text.StringBuilder
+        foreach ($seg in $arr[0]) {
+            if ($seg -and $seg[0]) { [void]$sb.Append([string]$seg[0]) }
+        }
+        return $sb.ToString().Trim()
+    } catch {
+        return ""
+    }
+}
+
+function Invoke-FreeDictLookup([string]$Word) {
+    $cleanW = ($Word -replace '[^a-zA-Z'' -]', '').Trim().ToLower()
+    if (-not $cleanW) { return @{ ok = $false; error = "조회할 영어 단어가 비어 있습니다." } }
+
+    $koMeaning = ""
+    $posMap = @{ "noun"="명사"; "verb"="동사"; "adjective"="형용사"; "adverb"="부사"; "preposition"="전치사"; "conjunction"="접속사"; "interjection"="감탄사"; "pronoun"="대명사" }
+    $pos = "단어"
+
+    # Fetch rich bilingual dictionary meanings (dt=bd) + fallback translation (dt=t)
+    try {
+        $q = [System.Uri]::EscapeDataString($cleanW)
+        $uriGt = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ko&dt=t&dt=bd&q=$q"
+        $respGt = Invoke-WebRequest -Uri $uriGt -Headers @{"User-Agent"="Mozilla/5.0"} -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop
+        $rawGt = [System.Text.Encoding]::UTF8.GetString($respGt.RawContentStream.ToArray())
+        $arrGt = $rawGt | ConvertFrom-Json
+
+        $bdParts = New-Object System.Collections.Generic.List[string]
+        if ($arrGt.Count -gt 1 -and $arrGt[1]) {
+            foreach ($group in $arrGt[1]) {
+                if (-not $group -or $group.Count -lt 2) { continue }
+                $gPosRaw = ([string]$group[0]).ToLower()
+                $gPosKo = if ($posMap.ContainsKey($gPosRaw)) { $posMap[$gPosRaw] } else { $gPosRaw }
+                if ($pos -eq "단어" -and $gPosKo) { $pos = $gPosKo }
+                $terms = @($group[1] | Select-Object -First 3)
+                if ($terms.Count -gt 0) {
+                    $bdParts.Add("[$gPosKo] $($terms -join ', ')")
+                }
+                if ($bdParts.Count -ge 2) { break }
+            }
+        }
+        if ($bdParts.Count -gt 0) {
+            $koMeaning = ($bdParts -join " · ")
+        } elseif ($arrGt[0]) {
+            $sbGt = New-Object System.Text.StringBuilder
+            foreach ($seg in $arrGt[0]) {
+                if ($seg -and $seg[0]) { [void]$sbGt.Append([string]$seg[0]) }
+            }
+            $koMeaning = $sbGt.ToString().Trim()
+        }
+    } catch {
+        $koMeaning = Invoke-FreeKoreanTranslate $cleanW
+    }
+
+    $phonetic = ""
+    $defs = New-Object System.Collections.Generic.List[string]
+    $syns = New-Object System.Collections.Generic.List[string]
+    $ants = New-Object System.Collections.Generic.List[string]
+    $examples = New-Object System.Collections.Generic.List[object]
+
+    try {
+        $uri = "https://api.dictionaryapi.dev/api/v2/entries/en/$([System.Uri]::EscapeDataString($cleanW))"
+        $resp = Invoke-WebRequest -Uri $uri -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop
+        $raw = [System.Text.Encoding]::UTF8.GetString($resp.RawContentStream.ToArray())
+        $entries = $raw | ConvertFrom-Json
+        $first = if ($entries -is [System.Array]) { $entries[0] } else { $entries }
+
+        if ($first.phonetic) {
+            $phonetic = [string]$first.phonetic
+        } elseif ($first.phonetics) {
+            foreach ($ph in $first.phonetics) {
+                if ($ph.text) { $phonetic = [string]$ph.text; break }
+            }
+        }
+
+        if ($first.meanings) {
+            if ($pos -eq "단어") {
+                $firstPos = [string]$first.meanings[0].partOfSpeech
+                if ($posMap.ContainsKey($firstPos)) { $pos = $posMap[$firstPos] } elseif ($firstPos) { $pos = $firstPos }
+            }
+
+            foreach ($m in $first.meanings) {
+                $mPos = if ($posMap.ContainsKey([string]$m.partOfSpeech)) { $posMap[[string]$m.partOfSpeech] } else { [string]$m.partOfSpeech }
+                if ($m.synonyms) {
+                    foreach ($s in $m.synonyms) { if ($syns.Count -lt 5 -and -not $syns.Contains([string]$s)) { $syns.Add([string]$s) } }
+                }
+                if ($m.antonyms) {
+                    foreach ($a in $m.antonyms) { if ($ants.Count -lt 4 -and -not $ants.Contains([string]$a)) { $ants.Add([string]$a) } }
+                }
+                if ($m.definitions) {
+                    foreach ($d in $m.definitions) {
+                        if ($defs.Count -lt 3 -and $d.definition) {
+                            $defs.Add("[$mPos] $($d.definition)")
+                        }
+                        if ($examples.Count -lt 2 -and $d.example) {
+                            $exEn = [string]$d.example
+                            $exKo = Invoke-FreeKoreanTranslate $exEn
+                            $examples.Add(@{ en = $exEn; ko = $exKo })
+                        }
+                    }
+                }
+            }
+        }
+    } catch {}
+
+    return @{
+        ok       = $true
+        word     = $cleanW
+        phonetic = $phonetic
+        pos      = $pos
+        ko       = $koMeaning
+        defs     = $defs
+        synonyms = $syns
+        antonyms = $ants
+        examples = $examples
+    }
 }
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -226,6 +405,54 @@ try {
         $res.Headers.Add("Cache-Control", "no-store")
 
         $path = $req.Url.LocalPath
+        if ($path -eq "/api/ping") {
+            $okBytes = [System.Text.Encoding]::UTF8.GetBytes('{"ok":true}')
+            $res.ContentType = "application/json; charset=utf-8"
+            $res.ContentLength64 = $okBytes.Length
+            $res.OutputStream.Write($okBytes, 0, $okBytes.Length)
+            $res.OutputStream.Close()
+            continue
+        }
+
+        if ($path -eq "/api/arrange-windows" -and $req.HttpMethod -eq "POST") {
+            $arrRes = Invoke-ArrangeKindleWindows
+            $arrBytes = [System.Text.Encoding]::UTF8.GetBytes(($arrRes | ConvertTo-Json -Compress))
+            $res.ContentType = "application/json; charset=utf-8"
+            $res.ContentLength64 = $arrBytes.Length
+            $res.OutputStream.Write($arrBytes, 0, $arrBytes.Length)
+            $res.OutputStream.Close()
+            continue
+        }
+
+        if ($path -eq "/api/dict-lookup" -and $req.HttpMethod -eq "GET") {
+            $w = $req.QueryString["w"]
+            $dictRes = Invoke-FreeDictLookup -Word $w
+            $dictBytes = [System.Text.Encoding]::UTF8.GetBytes(($dictRes | ConvertTo-Json -Depth 6 -Compress))
+            $res.ContentType = "application/json; charset=utf-8"
+            $res.ContentLength64 = $dictBytes.Length
+            $res.OutputStream.Write($dictBytes, 0, $dictBytes.Length)
+            $res.OutputStream.Close()
+            continue
+        }
+
+        if ($path -eq "/api/translate-ko" -and $req.HttpMethod -eq "POST") {
+            try {
+                $reader = New-Object System.IO.StreamReader($req.InputStream, [System.Text.Encoding]::UTF8)
+                $rawB = $reader.ReadToEnd()
+                $reader.Close()
+                $pObj = $rawB | ConvertFrom-Json
+                $tr = Invoke-FreeKoreanTranslate ([string]$pObj.text)
+                $tBytes = [System.Text.Encoding]::UTF8.GetBytes((@{ ok = $true; ko = $tr } | ConvertTo-Json -Compress))
+            } catch {
+                $tBytes = [System.Text.Encoding]::UTF8.GetBytes('{"ok":false,"ko":""}')
+            }
+            $res.ContentType = "application/json; charset=utf-8"
+            $res.ContentLength64 = $tBytes.Length
+            $res.OutputStream.Write($tBytes, 0, $tBytes.Length)
+            $res.OutputStream.Close()
+            continue
+        }
+
         if ($path -eq "/api/kindle-clipboard" -and $req.HttpMethod -eq "GET") {
             $snap = Get-KindleClipboardSnapshot
             $snapBytes = [System.Text.Encoding]::UTF8.GetBytes(($snap | ConvertTo-Json -Depth 6 -Compress))

@@ -944,3 +944,49 @@ kbd {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Kindle Studio v2 Interactive Word Lookup & Highlight Dropzone */
+.clickable-word {
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 0 2px;
+  border-bottom: 1px dotted rgba(245, 158, 11, 0.45);
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.clickable-word:hover {
+  background: rgba(245, 158, 11, 0.25);
+  color: #fef08a;
+}
+
+.clickable-word.selected {
+  background: rgba(99, 102, 241, 0.38);
+  color: #ffffff;
+  border-bottom-color: #818cf8;
+}
+
+.quick-word-card {
+  background: linear-gradient(145deg, rgba(30, 41, 78, 0.96), rgba(15, 23, 42, 0.96));
+  border: 1.5px solid #6366f1;
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+}
+
+.highlight-dropzone {
+  border: 2px dashed #4f6ef7;
+  border-radius: 12px;
+  padding: 20px 16px;
+  text-align: center;
+  background: rgba(79, 110, 247, 0.08);
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.highlight-dropzone.dragover {
+  background: rgba(79, 110, 247, 0.22);
+  border-color: #93c5fd;
+}

@@ -280,8 +280,111 @@
     };
   }
 
+  // ==================== 5. Single-Word / Short-Phrase Detector & Dictionary ====================
+  function isSingleWordOrShortPhrase(text) {
+    const s = String(text || "").replace(/\s+/g, " ").trim();
+    if (!s || s.length > 38) return false;
+    // If it ends with full sentence punctuation and has > 2 words, treat as sentence
+    const words = s.split(/\s+/).filter(Boolean);
+    if (words.length === 1) return /^[A-Za-z][A-Za-z''-]*[.,!?;:"”']*$/.test(words[0]);
+    if (words.length <= 3 && !/[.!?]$/.test(s)) return true;
+    return false;
+  }
+
+  function lookupOfflineWord(wordRaw) {
+    const clean = String(wordRaw || "").replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, "").trim();
+    if (!clean) return null;
+    for (const entry of BOOK_VOCAB_DB) {
+      if (entry.regex.test(clean)) {
+        return {
+          term: entry.term,
+          pos: entry.pos,
+          meaning: entry.meaning,
+          nuance: entry.nuance
+        };
+      }
+    }
+    return null;
+  }
+
+  // ==================== 6. Kindle Highlights Importer (.html / My Clippings.txt / .txt) ====================
+  function parseKindleHighlightsFile(rawContent, fileName) {
+    const raw = String(rawContent || "").trim();
+    if (!raw) return [];
+    const results = [];
+    const seen = new Set();
+
+    const pushUnique = (passage, book) => {
+      const p = String(passage || "").replace(/\s+/g, " ").trim();
+      if (p.length < 3 || !/[a-zA-Z]{2,}/.test(p)) return;
+      const key = p.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      results.push({
+        passage: p,
+        book: String(book || fileName || "Kindle 하이라이트").replace(/\.[^.]+$/, "").trim()
+      });
+    };
+
+    // Format A: Kindle Notebook Export (.html)
+    if (/<html|<body|noteText|bookTitle/i.test(raw)) {
+      try {
+        const doc = new DOMParser().parseFromString(raw, "text/html");
+        const bookEl = doc.querySelector(".bookTitle");
+        const baseBookTitle = bookEl ? bookEl.textContent.replace(/\s+/g, " ").trim() : "";
+
+        const noteNodes = Array.from(doc.querySelectorAll(".noteText"));
+        if (noteNodes.length > 0) {
+          noteNodes.forEach((node) => {
+            const text = (node.textContent || "").trim();
+            let locSuffix = "";
+            let prev = node.previousElementSibling;
+            if (prev && prev.classList.contains("noteHeading")) {
+              const headingTxt = prev.textContent || "";
+              const pageM = headingTxt.match(/(?:Page|p\.|Location|Loc\.?)\s*[\d-]+/i);
+              if (pageM) locSuffix = ` (${pageM[0].trim()})`;
+            }
+            const bookLabel = (baseBookTitle || "Kindle 원서") + locSuffix;
+            pushUnique(text, bookLabel);
+          });
+          if (results.length > 0) return results;
+        }
+      } catch (_) {}
+    }
+
+    // Format B: Kindle E-Reader My Clippings.txt (delimited by ==========)
+    if (raw.includes("==========")) {
+      const blocks = raw.split(/={5,}/);
+      blocks.forEach((blk) => {
+        const lines = blk.replace(/\r\n/g, "\n").split("\n").map((l) => l.trim()).filter(Boolean);
+        if (lines.length < 3) return;
+        const bookLine = lines[0].replace(/^\uFEFF/, "").trim();
+        const metaLine = lines[1];
+        // Skip bookmark-only lines with no text
+        const body = lines.slice(2).join(" ").trim();
+        const pageM = metaLine.match(/(?:page|p\.|location|loc\.?)\s*[\d-]+/i);
+        const bookLabel = pageM ? `${bookLine} (${pageM[0].trim()})` : bookLine;
+        pushUnique(body, bookLabel);
+      });
+      if (results.length > 0) return results;
+    }
+
+    // Format C: Plain text highlights separated by blank lines or single lines
+    const paras = raw.replace(/\r\n/g, "\n").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+    const items = paras.length >= 2 ? paras : raw.replace(/\r\n/g, "\n").split("\n").map((l) => l.trim()).filter(Boolean);
+    items.forEach((chunk) => {
+      const parsed = parseKindleClipboardRaw(chunk);
+      pushUnique(parsed.passage, parsed.bookMeta || fileName || "Kindle 하이라이트");
+    });
+
+    return results;
+  }
+
   window.KINDLE_ANALYZER = {
     parseKindleClipboardRaw,
-    analyzeOfflinePassage
+    analyzeOfflinePassage,
+    isSingleWordOrShortPhrase,
+    lookupOfflineWord,
+    parseKindleHighlightsFile
   };
 })();

@@ -1,13 +1,14 @@
 (function () {
   "use strict";
 
-  // Keep identical storage keys so previously saved vocabulary, Notion connection, AI key, and history persist seamlessly!
+  // Preserve identical localStorage keys so saved vocabulary, Notion connection, AI key, and history persist seamlessly!
   const STORAGE_VOCAB_KEY = "sitcom_dictation_vocab_v1";
   const STORAGE_NOTION_KEY = "sitcom_dictation_notion_v1";
   const STORAGE_KINDLE_HISTORY_KEY = "kindle_companion_history_v1";
   const STORAGE_KINDLE_AI_KEY = "kindle_companion_ai_key_v1";
   const STORAGE_KINDLE_BOOK_KEY = "kindle_companion_book_title_v1";
   const STORAGE_KINDLE_AI_CACHE_KEY = "kindle_companion_ai_cache_v1";
+  const STORAGE_KINDLE_AUTO_TTS_KEY = "kindle_companion_auto_tts_v1";
 
   function loadJSON(key, fallback) {
     try {
@@ -30,6 +31,20 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function renderClickableEnglishHtml(text) {
+    const raw = String(text || "");
+    const parts = raw.split(/([A-Za-z][A-Za-z'’-]*)/g);
+    return parts
+      .map((part) => {
+        if (/^[A-Za-z][A-Za-z'’-]*$/.test(part)) {
+          const cleanAttr = escapeHtml(part.replace(/’/g, "'"));
+          return `<span class="clickable-word" data-word="${cleanAttr}" title="클릭해 '${cleanAttr}' 뜻 보기">${escapeHtml(part)}</span>`;
+        }
+        return escapeHtml(part);
+      })
+      .join("");
   }
 
   // ==================== Built-in Sample Kindle Passages ====================
@@ -139,7 +154,7 @@
 
   // ==================== State ====================
   let savedVocab = loadJSON(STORAGE_VOCAB_KEY, []);
-  let vocabModalFilter = "all"; // 'all' | 'vocab' | 'grammar'
+  let vocabModalFilter = "all";
   let webNotionCfg = loadJSON(STORAGE_NOTION_KEY, {
     token: "",
     targetUrl: "",
@@ -149,14 +164,17 @@
   });
 
   let kindleAutoWatch = true;
+  let kindleAutoTts = localStorage.getItem(STORAGE_KINDLE_AUTO_TTS_KEY) === "1";
   let kindlePollTimer = null;
   let lastKindleClipHash = "__INIT__";
   let kindleHistory = loadJSON(STORAGE_KINDLE_HISTORY_KEY, []);
   let kindleAiKey = String(localStorage.getItem(STORAGE_KINDLE_AI_KEY) || "").trim();
   let kindleBookTitle = String(localStorage.getItem(STORAGE_KINDLE_BOOK_KEY) || "").trim();
   let kindleAiCacheObj = loadJSON(STORAGE_KINDLE_AI_CACHE_KEY, {});
+  let quickWordCache = new Map();
   let activeKindlePassage = "";
   let lastRenderedAnalysis = null;
+  let activeQuickWordEntry = null;
   let cachedKindleGeminiModels = [];
   let bannerHideTimer = null;
 
@@ -177,21 +195,29 @@
   }
 
   function updateHeaderIndicators() {
-    if (elSavedVocabCount) {
-      elSavedVocabCount.textContent = String(savedVocab.length);
+    if (elSavedVocabCount) elSavedVocabCount.textContent = String(savedVocab.length);
+
+    const ttsBtn = document.getElementById("btnToggleAutoTts");
+    if (ttsBtn) {
+      ttsBtn.textContent = kindleAutoTts ? "🔊 자동 낭독: ON" : "🔇 자동 낭독: OFF";
+      ttsBtn.style.borderColor = kindleAutoTts ? "#10b981" : "#64748b";
+      ttsBtn.style.color = kindleAutoTts ? "#6ee7b7" : "#cbd5e1";
+      ttsBtn.style.background = kindleAutoTts ? "rgba(16,185,129,0.18)" : "";
     }
+
     const aiBtn = document.getElementById("btnToggleKindleAiKey");
     if (aiBtn) {
       if (kindleAiKey) {
-        aiBtn.textContent = "🟢 ✨ AI 정밀 해설: ON";
+        aiBtn.textContent = "🟢 ✨ AI 해설: ON";
         aiBtn.style.borderColor = "#10b981";
         aiBtn.style.color = "#6ee7b7";
       } else {
-        aiBtn.textContent = "✨ AI 해설 키 설정";
+        aiBtn.textContent = "✨ AI 키 설정";
         aiBtn.style.borderColor = "#818cf8";
         aiBtn.style.color = "#c7d2fe";
       }
     }
+
     const notionQuick = document.getElementById("notionQuickIndicator");
     if (notionQuick) {
       const connected = Boolean(webNotionCfg.token && webNotionCfg.targetUrl);
@@ -205,7 +231,23 @@
     }
   }
 
-  // ==================== Notion Real-Time Auto-Sync (via /api/notion-proxy) ====================
+  // ==================== Speech (TTS) ====================
+  function speakEnglishText(text, rate) {
+    const txt = String(text || "").trim();
+    if (!txt || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(txt);
+    utter.lang = "en-US";
+    utter.rate = rate || 1.0;
+    const voices = window.speechSynthesis.getVoices();
+    const usVoice =
+      voices.find((v) => v.lang === "en-US" && /Google|Natural|Aria|Guy|Jenny|Zira/i.test(v.name)) ||
+      voices.find((v) => v.lang && v.lang.startsWith("en"));
+    if (usVoice) utter.voice = usVoice;
+    window.speechSynthesis.speak(utter);
+  }
+
+  // ==================== Notion Real-Time Auto-Sync ====================
   function extractWebNotionUuid(raw) {
     const cleanPath = String(raw || "").trim().split("?")[0].split("#")[0];
     const matches = cleanPath.replace(/-/g, "").match(/[0-9a-fA-F]{32}/g);
@@ -286,9 +328,7 @@
       }
     }
     const uuid = extractWebNotionUuid(targetUrl);
-    if (!uuid) {
-      throw new Error("노션 페이지 링크(URL)에서 32자리 ID를 찾지 못했습니다.");
-    }
+    if (!uuid) throw new Error("노션 페이지 링크(URL)에서 32자리 ID를 찾지 못했습니다.");
 
     const asDb = await webNotionProxy(token, "GET", `/databases/${uuid}`);
     if (asDb.ok && asDb.data && !asDb.data.archived) {
@@ -303,7 +343,6 @@
       throw new Error("노션 페이지에 접근할 수 없습니다! 페이지 우측 상단 [•••] → [연결]에서 통합을 먼저 추가해 주세요.");
     }
 
-    // Reuse existing study database on the same Notion page so Netflix Extension & Kindle Studio share ONE table!
     const children = await webNotionProxy(token, "GET", `/blocks/${uuid}/children?page_size=50`);
     if (children.ok && Array.isArray(children.data?.results)) {
       const existing = children.data.results.find(
@@ -325,9 +364,7 @@
       title: [{ type: "text", text: { content: defaultTitle } }],
       properties: Object.assign({ "표현 / 문법": { title: {} } }, desiredWebNotionColumns())
     });
-    if (!created.ok) {
-      throw new Error(created.data?.message || "노션 표 자동 생성 실패");
-    }
+    if (!created.ok) throw new Error(created.data?.message || "노션 표 자동 생성 실패");
     return { databaseId: created.data.id, titlePropName: "표현 / 문법", dbTitle: defaultTitle };
   }
 
@@ -351,9 +388,7 @@
         "암기 완료": { checkbox: false }
       }
     });
-    if (!res.ok) {
-      throw new Error(res.data?.message || `노션 저장 오류 (${res.status})`);
-    }
+    if (!res.ok) throw new Error(res.data?.message || `노션 저장 오류 (${res.status})`);
     return res.data.id;
   }
 
@@ -384,15 +419,17 @@
   }
 
   function isVocabSaved(term) {
-    return savedVocab.some((item) => item.kind !== "grammar" && item.term === term);
+    const lower = String(term || "").toLowerCase();
+    return savedVocab.some((item) => item.kind !== "grammar" && String(item.term || "").toLowerCase() === lower);
   }
 
   function toggleSaveVocab(vocabObj, showName, sentenceContext) {
     const isGrammar = vocabObj.kind === "grammar";
+    const lowerTerm = String(vocabObj.term || "").toLowerCase();
     const idx = savedVocab.findIndex((item) =>
       isGrammar
         ? item.kind === "grammar" && item.term === vocabObj.term && item.sentence === sentenceContext
-        : item.kind !== "grammar" && item.term === vocabObj.term
+        : item.kind !== "grammar" && String(item.term || "").toLowerCase() === lowerTerm
     );
 
     if (idx >= 0) {
@@ -440,6 +477,7 @@
 
     saveJSON(STORAGE_VOCAB_KEY, savedVocab);
     refreshWebNotionStatusUI();
+    updateQuickWordSaveButtonState();
   }
 
   function getFilteredVocabList() {
@@ -454,7 +492,7 @@
     const filtered = getFilteredVocabList();
 
     if (filtered.length === 0) {
-      container.innerHTML = `<p style="color:var(--text-secondary); font-size:14px; padding:8px 2px;">저장된 항목이 없습니다. 우측 원서 해설에서 <strong>[☆ 단어장 · 노션 저장]</strong> 또는 <strong>[☆ 구문·문법 저장]</strong> 버튼을 눌러 나만의 원서 표현장을 만들어 보세요!</p>`;
+      container.innerHTML = `<p style="color:var(--text-secondary); font-size:14px; padding:8px 2px;">저장된 항목이 없습니다. 우측 원서 해설에서 <strong>[☆ 단어장 · 노션 저장]</strong> 또는 <strong>[☆ 구문·문법 저장]</strong>을 눌러보세요!</p>`;
       return;
     }
 
@@ -553,6 +591,250 @@
     downloadBlob(lines.join("\r\n"), `킨들_영어원서_단어문법장_${getTodayStamp()}.txt`, "text/plain;charset=utf-8;");
   }
 
+  // ==================== Full PC Settings & Data Backup / Restore (Feature ④) ====================
+  function exportFullBackupJson() {
+    const backup = {
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      savedVocab,
+      webNotionCfg,
+      kindleAiKey,
+      kindleBookTitle,
+      kindleHistory,
+      kindleAutoTts
+    };
+    const jsonStr = JSON.stringify(backup, null, 2);
+    const blob = new Blob([jsonStr], { type: "application/json;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `킨들스튜디오_전체백업_${getTodayStamp()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+      a.remove();
+    }, 1000);
+    showToastBanner("success", "💾 AI 키 · 노션 설정 · 단어장 · 원서 기록 전체 백업 파일을 다운로드했습니다!", "");
+  }
+
+  function importFullBackupJson(rawText) {
+    try {
+      const data = JSON.parse(rawText);
+      if (!data || typeof data !== "object") throw new Error("잘못된 백업 파일 형식입니다.");
+
+      if (Array.isArray(data.savedVocab)) {
+        savedVocab = data.savedVocab;
+        saveJSON(STORAGE_VOCAB_KEY, savedVocab);
+      }
+      if (data.webNotionCfg && typeof data.webNotionCfg === "object") {
+        webNotionCfg = data.webNotionCfg;
+        saveJSON(STORAGE_NOTION_KEY, webNotionCfg);
+      }
+      if (typeof data.kindleAiKey === "string") {
+        kindleAiKey = data.kindleAiKey;
+        localStorage.setItem(STORAGE_KINDLE_AI_KEY, kindleAiKey);
+        const keyIn = document.getElementById("kindleAiKeyInput");
+        if (keyIn) keyIn.value = kindleAiKey;
+      }
+      if (typeof data.kindleBookTitle === "string") {
+        kindleBookTitle = data.kindleBookTitle;
+        localStorage.setItem(STORAGE_KINDLE_BOOK_KEY, kindleBookTitle);
+        const bIn = document.getElementById("kindleBookTitleInput");
+        if (bIn) bIn.value = kindleBookTitle;
+      }
+      if (Array.isArray(data.kindleHistory)) {
+        kindleHistory = data.kindleHistory;
+        saveJSON(STORAGE_KINDLE_HISTORY_KEY, kindleHistory);
+      }
+      if (typeof data.kindleAutoTts === "boolean") {
+        kindleAutoTts = data.kindleAutoTts;
+        localStorage.setItem(STORAGE_KINDLE_AUTO_TTS_KEY, kindleAutoTts ? "1" : "0");
+      }
+
+      renderSavedVocabModal();
+      renderKindleHistoryList();
+      updateHeaderIndicators();
+      showToastBanner(
+        "success",
+        `✓ 백업 복원 완료! (단어장 ${savedVocab.length}개 · 원서 기록 ${kindleHistory.length}개 · 노션/AI 설정 복구됨)`,
+        ""
+      );
+    } catch (err) {
+      showToastBanner("retry", `⚠️ 백업 파일 복원 실패: ${err.message || err}`, "");
+    }
+  }
+
+  // ==================== ⚡ Instant Single-Word / Clicked-Word Dictionary (Feature ②) ====================
+  function updateQuickWordSaveButtonState() {
+    const btn = document.getElementById("btnQwSaveNotion");
+    if (!btn || !activeQuickWordEntry) return;
+    const saved = isVocabSaved(activeQuickWordEntry.term);
+    btn.textContent = saved ? "★ 노션·단어장 저장됨" : "☆ 단어장 · 노션 즉시 저장";
+    btn.classList.toggle("btn-toggle", saved);
+    btn.classList.toggle("active", saved);
+  }
+
+  function renderQuickWordCard(entry) {
+    activeQuickWordEntry = entry;
+    const card = document.getElementById("quickWordCard");
+    if (!card) return;
+    card.style.display = "flex";
+
+    document.getElementById("qwTerm").textContent = entry.term || "";
+    document.getElementById("qwPhonetic").textContent = entry.phonetic || "";
+    document.getElementById("qwPos").textContent = entry.typeLabel || "원서 어휘";
+    document.getElementById("qwMeaningKo").textContent = entry.meaning || "뜻을 조회하는 중...";
+    document.getElementById("qwNuance").textContent = entry.nuance || "";
+
+    const synAntParts = [];
+    if (entry.synonyms && entry.synonyms.length) synAntParts.push(`유의어: ${entry.synonyms.join(", ")}`);
+    if (entry.antonyms && entry.antonyms.length) synAntParts.push(`반의어: ${entry.antonyms.join(", ")}`);
+    document.getElementById("qwSynAnt").textContent = synAntParts.join("  ·  ");
+
+    const exBox = document.getElementById("qwExamples");
+    exBox.innerHTML = "";
+    (entry.examples || []).forEach((ex) => {
+      const div = document.createElement("div");
+      div.style.cssText =
+        "font-size:12.5px; background:rgba(15,23,42,0.7); border-left:2px solid #818cf8; padding:6px 9px; border-radius:4px;";
+      div.innerHTML = `<div style="color:#e2e8f0; font-style:italic;">"${escapeHtml(ex.en || "")}"</div>${
+        ex.ko ? `<div style="color:#93c5fd; margin-top:2px;">${escapeHtml(ex.ko)}</div>` : ""
+      }`;
+      exBox.appendChild(div);
+    });
+
+    updateQuickWordSaveButtonState();
+  }
+
+  async function requestAiSingleWordLookup(word, contextSentence) {
+    const cleanKey = String(kindleAiKey || "").trim();
+    if (!cleanKey) return null;
+    const prompt = `한국인 영어원서 독자를 위해 영어 단어/숙어 "${word}"${
+      contextSentence ? ` (원서 문맥: "${contextSentence}")` : ""
+    }의 뜻을 순수 JSON으로만 답하세요.
+{"term":"${word}","phonetic":"발음기호","typeLabel":"품사","meaning":"이 문맥에 딱 맞는 핵심 한국어 뜻 (주요 뜻 2~3개 포함)","nuance":"원서에서의 뉘앙스·어원 팁","synonyms":["유의어1","유의어2"],"antonyms":["반의어"],"examples":[{"en":"짧은 예문","ko":"한글 해석"}]}`;
+
+    if (cleanKey.startsWith("sk-")) {
+      const resp = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${cleanKey}` },
+        body: JSON.stringify({
+          model: "gpt-4o-mini",
+          temperature: 0.2,
+          max_tokens: 450,
+          response_format: { type: "json_object" },
+          messages: [{ role: "user", content: prompt }]
+        })
+      });
+      const data = await resp.json();
+      if (!resp.ok || data.error) throw new Error(data?.error?.message || "AI 오류");
+      return JSON.parse(data.choices[0].message.content);
+    }
+
+    const models = await ensureKindleGeminiModelList(cleanKey);
+    for (const modelName of models.slice(0, 2)) {
+      try {
+        const genCfg = { responseMimeType: "application/json", temperature: 0.2, maxOutputTokens: 500 };
+        const url = `https://generativelanguage.googleapis.com/v1beta/${modelName}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+        const resp = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: genCfg })
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.error) continue;
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        const ansPart = parts.find((p) => !p.thought && typeof p.text === "string" && p.text.includes("{")) || parts[parts.length - 1];
+        if (!ansPart || !ansPart.text) continue;
+        let rawJson = ansPart.text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "");
+        const fb = rawJson.indexOf("{");
+        const lb = rawJson.lastIndexOf("}");
+        if (fb !== -1 && lb > fb) rawJson = rawJson.slice(fb, lb + 1);
+        return JSON.parse(rawJson);
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  async function lookupQuickWord(rawWord, contextSentence, isStandaloneCopy) {
+    const cleanWord = String(rawWord || "").replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, "").trim();
+    if (!cleanWord) return;
+
+    const cacheKey = `${cleanWord.toLowerCase()}::${contextSentence ? contextSentence.slice(0, 40) : ""}`;
+    if (quickWordCache.has(cacheKey)) {
+      renderQuickWordCard(quickWordCache.get(cacheKey));
+      return;
+    }
+
+    // Immediate offline/loading render
+    const offlineHit = window.KINDLE_ANALYZER ? window.KINDLE_ANALYZER.lookupOfflineWord(cleanWord) : null;
+    const baseEntry = {
+      term: offlineHit ? offlineHit.term : cleanWord,
+      phonetic: "",
+      typeLabel: offlineHit ? offlineHit.pos : "단어 조회 중...",
+      meaning: offlineHit ? offlineHit.meaning : "⚡ 실시간 영한 사전에서 뜻을 불러오는 중...",
+      nuance: offlineHit ? offlineHit.nuance : "",
+      synonyms: [],
+      antonyms: [],
+      examples: [],
+      sentence: contextSentence || ""
+    };
+    renderQuickWordCard(baseEntry);
+
+    if (isStandaloneCopy) {
+      const statusEl = document.getElementById("kindleAnalyzeStatus");
+      if (statusEl) statusEl.textContent = `⚡ 단어 '${cleanWord}' 초고속 사전 모드`;
+    }
+
+    // 1. Free real-time dictionary + Korean translation via /api/dict-lookup (works even with ZERO API keys!)
+    try {
+      const r = await fetch(`/api/dict-lookup?w=${encodeURIComponent(cleanWord)}`);
+      const d = await r.json();
+      if (d && d.ok) {
+        const merged = {
+          term: offlineHit ? offlineHit.term : (d.word || cleanWord),
+          phonetic: d.phonetic || "",
+          typeLabel: offlineHit ? offlineHit.pos : (d.pos || "원서 어휘"),
+          meaning: offlineHit ? offlineHit.meaning : (d.ko || (d.defs && d.defs[0]) || "사전 뜻 없음"),
+          nuance: offlineHit
+            ? offlineHit.nuance
+            : (Array.isArray(d.defs) && d.defs.length ? `영영 풀이: ${d.defs.slice(0, 2).join(" / ")}` : ""),
+          synonyms: Array.isArray(d.synonyms) ? d.synonyms : [],
+          antonyms: Array.isArray(d.antonyms) ? d.antonyms : [],
+          examples: Array.isArray(d.examples) ? d.examples : [],
+          sentence: contextSentence || (d.examples && d.examples[0] ? d.examples[0].en : "")
+        };
+        quickWordCache.set(cacheKey, merged);
+        if (activeQuickWordEntry && activeQuickWordEntry.term.toLowerCase() === baseEntry.term.toLowerCase()) {
+          renderQuickWordCard(merged);
+        }
+      }
+    } catch (_) {}
+
+    // 2. If AI key is saved, refine with context-aware literary nuance!
+    if (kindleAiKey) {
+      try {
+        const aiWord = await requestAiSingleWordLookup(cleanWord, contextSentence);
+        if (aiWord && aiWord.meaning) {
+          const aiEntry = {
+            term: aiWord.term || cleanWord,
+            phonetic: aiWord.phonetic || (activeQuickWordEntry && activeQuickWordEntry.phonetic) || "",
+            typeLabel: aiWord.typeLabel || "원서 어휘",
+            meaning: aiWord.meaning,
+            nuance: aiWord.nuance || "",
+            synonyms: Array.isArray(aiWord.synonyms) ? aiWord.synonyms : [],
+            antonyms: Array.isArray(aiWord.antonyms) ? aiWord.antonyms : [],
+            examples: Array.isArray(aiWord.examples) ? aiWord.examples : [],
+            sentence: contextSentence || (aiWord.examples && aiWord.examples[0] ? aiWord.examples[0].en : "")
+          };
+          quickWordCache.set(cacheKey, aiEntry);
+          renderQuickWordCard(aiEntry);
+        }
+      } catch (_) {}
+    }
+  }
+
   // ==================== Kindle Real-Time Clipboard Watcher & AI Analyzer ====================
   function startKindleClipboardPolling() {
     stopKindleClipboardPolling();
@@ -577,14 +859,14 @@
           const parsed = window.KINDLE_ANALYZER
             ? window.KINDLE_ANALYZER.parseKindleClipboardRaw(snap.text)
             : { passage: snap.text, bookMeta: "" };
-          if (parsed.passage && parsed.passage.length >= 5) {
+          if (parsed.passage && parsed.passage.length >= 2) {
             if (parsed.bookMeta) {
               kindleBookTitle = parsed.bookMeta;
               localStorage.setItem(STORAGE_KINDLE_BOOK_KEY, kindleBookTitle);
               const bookIn = document.getElementById("kindleBookTitleInput");
               if (bookIn) bookIn.value = kindleBookTitle;
             }
-            loadKindlePassageItem(parsed.passage, kindleBookTitle, true);
+            handleIncomingPassageOrWord(parsed.passage, kindleBookTitle, true);
           }
         } else if (snap.kind === "image") {
           handleKindleCapturedImage(snap.text || "", snap.imageBase64 || "");
@@ -593,7 +875,7 @@
     };
 
     pollOnce();
-    kindlePollTimer = setInterval(pollOnce, 850);
+    kindlePollTimer = setInterval(pollOnce, 800);
   }
 
   function stopKindleClipboardPolling() {
@@ -603,19 +885,29 @@
     }
   }
 
-  function speakKindlePassage(rate) {
-    const txt = (document.getElementById("kindleInputArea")?.value || activeKindlePassage || "").trim();
-    if (!txt || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(txt);
-    utter.lang = "en-US";
-    utter.rate = rate || 1.0;
-    const voices = window.speechSynthesis.getVoices();
-    const usVoice =
-      voices.find((v) => v.lang === "en-US" && /Google|Natural|Aria|Guy|Jenny|Zira/i.test(v.name)) ||
-      voices.find((v) => v.lang && v.lang.startsWith("en"));
-    if (usVoice) utter.voice = usVoice;
-    window.speechSynthesis.speak(utter);
+  function handleIncomingPassageOrWord(text, bookLabel, isAutoDetected) {
+    const clean = String(text || "").replace(/\s+/g, " ").trim();
+    if (!clean) return;
+
+    if (isAutoDetected && kindleAutoTts) {
+      speakEnglishText(clean, 1.0);
+    }
+
+    // Smart branch: 1~3 word lookup -> Instant Quick Dictionary Card!
+    if (window.KINDLE_ANALYZER && window.KINDLE_ANALYZER.isSingleWordOrShortPhrase(clean)) {
+      const inputEl = document.getElementById("kindleInputArea");
+      if (inputEl) inputEl.value = clean;
+      if (isAutoDetected) {
+        showToastBanner("success", `⚡ 단어 '${clean}' 초고속 사전으로 즉시 조회했습니다!`, bookLabel || "Kindle 원서");
+      }
+      lookupQuickWord(clean, activeKindlePassage || "", true);
+      return;
+    }
+
+    // Full sentence -> Hide stale quick word card & run full 3-stage deep reading analysis!
+    const qwCard = document.getElementById("quickWordCard");
+    if (qwCard) qwCard.style.display = "none";
+    loadKindlePassageItem(clean, bookLabel, isAutoDetected);
   }
 
   function pushKindleHistory(passage, book) {
@@ -628,7 +920,7 @@
       book: book || kindleBookTitle || "Kindle 영어원서",
       savedAt: new Date().toISOString()
     });
-    if (kindleHistory.length > 50) kindleHistory = kindleHistory.slice(0, 50);
+    if (kindleHistory.length > 100) kindleHistory = kindleHistory.slice(0, 100);
     saveJSON(STORAGE_KINDLE_HISTORY_KEY, kindleHistory);
     renderKindleHistoryList();
   }
@@ -640,7 +932,7 @@
     if (!listEl) return;
 
     if (kindleHistory.length === 0) {
-      listEl.innerHTML = `<div style="font-size:12.5px; color:var(--text-muted); padding:10px;">킨들 프로그램에서 문장을 복사(<kbd>Ctrl</kbd>+<kbd>C</kbd>)하거나 캡처(<kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>)하면 이곳에 읽은 문장 기록이 자동으로 쌓입니다.</div>`;
+      listEl.innerHTML = `<div style="font-size:12.5px; color:var(--text-muted); padding:10px;">킨들 프로그램에서 문장을 복사(<kbd>Ctrl</kbd>+<kbd>C</kbd>)하거나 하이라이트 파일을 불러오면 이곳에 기록이 쌓입니다.</div>`;
       return;
     }
 
@@ -666,10 +958,26 @@
           renderKindleHistoryList();
           return;
         }
+        const qwCard = document.getElementById("quickWordCard");
+        if (qwCard) qwCard.style.display = "none";
         loadKindlePassageItem(item.passage, item.book, false);
       });
       listEl.appendChild(row);
     });
+  }
+
+  function stepKindleHistory(delta) {
+    if (!kindleHistory.length) return;
+    const curIdx = kindleHistory.findIndex((h) => h.passage === activeKindlePassage);
+    let nextIdx = curIdx < 0 ? 0 : curIdx + delta;
+    if (nextIdx < 0) nextIdx = 0;
+    if (nextIdx >= kindleHistory.length) nextIdx = kindleHistory.length - 1;
+    const target = kindleHistory[nextIdx];
+    if (target) {
+      const qwCard = document.getElementById("quickWordCard");
+      if (qwCard) qwCard.style.display = "none";
+      loadKindlePassageItem(target.passage, target.book, false);
+    }
   }
 
   async function ensureKindleGeminiModelList(apiKey) {
@@ -678,9 +986,7 @@
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
     );
     const data = await resp.json();
-    if (!resp.ok || data.error) {
-      throw new Error(data?.error?.message || `API 키 오류 (${resp.status})`);
-    }
+    if (!resp.ok || data.error) throw new Error(data?.error?.message || `API 키 오류 (${resp.status})`);
     const valid = (data.models || []).filter(
       (m) =>
         Array.isArray(m.supportedGenerationMethods) &&
@@ -722,20 +1028,14 @@
   async function requestKindleAiAnalysis(passageText, bookTitleHint, optionalImageB64) {
     const cleanKey = String(kindleAiKey || "").trim();
     if (!cleanKey) return null;
-
-    if (!optionalImageB64 && kindleAiCacheObj[passageText]) {
-      return kindleAiCacheObj[passageText];
-    }
+    if (!optionalImageB64 && kindleAiCacheObj[passageText]) return kindleAiCacheObj[passageText];
 
     let parsed = null;
     if (cleanKey.startsWith("sk-")) {
       const prompt = buildKindleBookPrompt(passageText, bookTitleHint);
       const resp = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${cleanKey}`
-        },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${cleanKey}` },
         body: JSON.stringify({
           model: "gpt-4o-mini",
           temperature: 0.2,
@@ -836,14 +1136,15 @@
         if (finalPassage) {
           activeKindlePassage = finalPassage;
           document.getElementById("kindleInputArea").value = finalPassage;
+          if (kindleAutoTts) speakEnglishText(finalPassage, 1.0);
           pushKindleHistory(finalPassage, kindleBookTitle);
           renderKindleAnalysisResult(finalPassage, aiRes, kindleBookTitle);
           return;
         }
       } catch (_) {}
     }
-    if (offlineOcrText && offlineOcrText.length >= 4) {
-      loadKindlePassageItem(offlineOcrText, kindleBookTitle, true);
+    if (offlineOcrText && offlineOcrText.length >= 2) {
+      handleIncomingPassageOrWord(offlineOcrText, kindleBookTitle, true);
     }
   }
 
@@ -862,7 +1163,7 @@
     if (statusEl) {
       statusEl.textContent = analysis.isAi
         ? "✨ 정밀 직독직해 · 문장구조 · 어휘 분석 완료"
-        : "✓ 내장 구문 분석 완료 (상단 [✨ AI 해설 키 설정] 시 한글 직독직해 자동 생성)";
+        : "✓ 무료 구문·번역 분석 완료 (단어 클릭 시 즉시 사전 지원)";
     }
 
     slashEl.innerHTML = "";
@@ -872,7 +1173,7 @@
         "display:grid; grid-template-columns:1.15fr 1fr; gap:12px; align-items:center; padding:10px 13px; border-radius:8px; background:rgba(15,23,42,0.58); border:1px solid #243359;";
       row.innerHTML = `
         <div style="font-size:15px; font-weight:700; color:#fff; font-family:Georgia, 'Pretendard', serif;">
-          <span style="color:#f59e0b; font-size:11.5px; margin-right:6px;">#${idx + 1}</span>${escapeHtml(ch.en)} <span style="color:#f59e0b; font-weight:900;">/</span>
+          <span style="color:#f59e0b; font-size:11.5px; margin-right:6px;">#${idx + 1}</span>${renderClickableEnglishHtml(ch.en)} <span style="color:#f59e0b; font-weight:900;">/</span>
         </div>
         <div style="font-size:13.5px; color:#bae6fd; font-weight:600; line-height:1.48;">
           ${escapeHtml(ch.ko || "")}
@@ -926,7 +1227,7 @@
     vocabEl.innerHTML = "";
     const vList = analysis.vocab || [];
     if (vList.length === 0) {
-      vocabEl.innerHTML = `<div style="font-size:13px; color:var(--text-secondary);">기본 어휘로 구성된 문장입니다. 상단 [✨ AI 해설 키 설정]을 연결하면 모든 다의어·숙어 뜻풀이가 제공됩니다.</div>`;
+      vocabEl.innerHTML = `<div style="font-size:13px; color:var(--text-secondary);">기본 어휘로 구성된 문장입니다. 위 끊어읽기 문장에서 <strong>아무 단어나 클릭</strong>하면 즉시 뜻풀이와 노션 저장이 가능합니다!</div>`;
     } else {
       vList.forEach((v) => {
         const isSaved = isVocabSaved(v.term);
@@ -1000,16 +1301,30 @@
           renderKindleAnalysisResult(cleanPassage, aiRes, effBook);
         }
       } catch (err) {
-        if (statusEl) {
-          statusEl.textContent = `⚠️ AI 오류 (${err.message || err}) — 내장 구문 분석 표시 중`;
-        }
+        if (statusEl) statusEl.textContent = `⚠️ AI 오류 (${err.message || err}) — 무료 번역·구문 표시 중`;
       }
+    } else {
+      // Even without an AI key, auto-fetch free real-time Korean translation via /api/translate-ko!
+      try {
+        const trResp = await fetch("/api/translate-ko", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: cleanPassage })
+        });
+        const trData = await trResp.json();
+        if (trData && trData.ok && trData.ko && activeKindlePassage === cleanPassage) {
+          offlineResult.koFull = trData.ko;
+          renderKindleAnalysisResult(cleanPassage, offlineResult, effBook);
+        }
+      } catch (_) {}
     }
   }
 
   function loadKindleSample(sampleIndex) {
     const sample = KINDLE_SAMPLE_PASSAGES[sampleIndex];
     if (!sample) return;
+    const qwCard = document.getElementById("quickWordCard");
+    if (qwCard) qwCard.style.display = "none";
     kindleBookTitle = sample.book;
     const bookIn = document.getElementById("kindleBookTitleInput");
     if (bookIn) bookIn.value = sample.book;
@@ -1018,18 +1333,168 @@
 
   // ==================== Event Bindings ====================
   function bindEvents() {
+    // 1. Clipboard Auto-Watch Toggle
     const btnWatch = document.getElementById("btnToggleKindleWatch");
     btnWatch.addEventListener("click", () => {
       kindleAutoWatch = !kindleAutoWatch;
-      btnWatch.textContent = kindleAutoWatch
-        ? "🟢 킨들 자동 감지: ON"
-        : "⚪ 킨들 자동 감지: OFF";
+      btnWatch.textContent = kindleAutoWatch ? "🟢 자동 감지: ON" : "⚪ 자동 감지: OFF";
       btnWatch.style.borderColor = kindleAutoWatch ? "#10b981" : "#64748b";
       btnWatch.style.color = kindleAutoWatch ? "#6ee7b7" : "#94a3b8";
       if (kindleAutoWatch) startKindleClipboardPolling();
       else stopKindleClipboardPolling();
     });
 
+    // 2. Auto-TTS Toggle (Feature ⑤)
+    document.getElementById("btnToggleAutoTts").addEventListener("click", () => {
+      kindleAutoTts = !kindleAutoTts;
+      localStorage.setItem(STORAGE_KINDLE_AUTO_TTS_KEY, kindleAutoTts ? "1" : "0");
+      updateHeaderIndicators();
+      showToastBanner(
+        "success",
+        kindleAutoTts
+          ? "🔊 자동 낭독 ON: 이제 킨들에서 Ctrl+C 복사 시 원어민 발음으로 자동 1회 읽어줍니다!"
+          : "🔇 자동 낭독 OFF: 복사 시 조용히 화면 분석만 표시합니다.",
+        ""
+      );
+    });
+
+    // 3. One-Click Split Window Arrange (Feature ①)
+    document.getElementById("btnArrangeWindows").addEventListener("click", async () => {
+      try {
+        const resp = await fetch("/api/arrange-windows", { method: "POST" });
+        const data = await resp.json();
+        if (data && data.ok) {
+          showToastBanner(
+            "success",
+            data.kindleMoved
+              ? "📐 킨들 PC 앱(왼쪽 50%) · 원서 스튜디오(오른쪽 50%) 자동 정렬 완료!"
+              : "📐 스튜디오 창을 오른쪽 50%에 배치했습니다. (킨들 PC 앱을 실행하면 왼쪽에 자동 정렬됩니다)",
+            ""
+          );
+        }
+      } catch (_) {
+        showToastBanner("retry", "⚠️ 창 자동 정렬은 로컬 서버 실행 상태에서 작동합니다.", "");
+      }
+    });
+
+    // 4. Interactive Click-Any-Word Lookup in Slash Chunks (Feature ②)
+    document.getElementById("kindleSlashChunks").addEventListener("click", (e) => {
+      const target = e.target.closest(".clickable-word");
+      if (!target) return;
+      document.querySelectorAll(".clickable-word.selected").forEach((el) => el.classList.remove("selected"));
+      target.classList.add("selected");
+      const word = target.dataset.word || target.textContent || "";
+      if (word) {
+        if (kindleAutoTts) speakEnglishText(word, 0.95);
+        lookupQuickWord(word, activeKindlePassage, false);
+      }
+    });
+
+    document.getElementById("btnQwSpeak").addEventListener("click", () => {
+      if (activeQuickWordEntry) speakEnglishText(activeQuickWordEntry.term, 0.92);
+    });
+
+    document.getElementById("btnQwSaveNotion").addEventListener("click", () => {
+      if (!activeQuickWordEntry) return;
+      const sourceTag = `[원서] ${kindleBookTitle || "Kindle 영어원서"}`;
+      toggleSaveVocab(
+        {
+          kind: "vocab",
+          term: activeQuickWordEntry.term,
+          typeLabel: activeQuickWordEntry.typeLabel || "원서 어휘",
+          meaning: activeQuickWordEntry.meaning,
+          nuance: activeQuickWordEntry.nuance || "",
+          example: activeQuickWordEntry.sentence || activeKindlePassage || ""
+        },
+        sourceTag,
+        activeQuickWordEntry.sentence || activeKindlePassage || ""
+      );
+    });
+
+    document.getElementById("btnQwClose").addEventListener("click", () => {
+      document.getElementById("quickWordCard").style.display = "none";
+      document.querySelectorAll(".clickable-word.selected").forEach((el) => el.classList.remove("selected"));
+    });
+
+    // 5. Kindle Highlights Importer Modal (Feature ③)
+    const hlModal = document.getElementById("highlightsModal");
+    const hlDrop = document.getElementById("highlightDropzone");
+    const hlFileIn = document.getElementById("highlightFileInput");
+    const hlTextarea = document.getElementById("highlightRawTextarea");
+    const hlMsg = document.getElementById("highlightImportMsg");
+    let loadedHighlightFileName = "";
+
+    document.getElementById("btnOpenHighlightsModal").addEventListener("click", () => {
+      hlMsg.textContent = "";
+      hlFileIn.value = "";
+      hlModal.classList.add("open");
+    });
+    document.getElementById("btnCloseHighlightsModal").addEventListener("click", () => {
+      hlModal.classList.remove("open");
+    });
+
+    const readHighlightFile = (file) => {
+      if (!file) return;
+      loadedHighlightFileName = file.name;
+      const reader = new FileReader();
+      reader.onload = () => {
+        hlTextarea.value = String(reader.result || "");
+        const preview = window.KINDLE_ANALYZER
+          ? window.KINDLE_ANALYZER.parseKindleHighlightsFile(hlTextarea.value, file.name)
+          : [];
+        hlMsg.style.color = preview.length ? "#6ee7b7" : "#fcd34d";
+        hlMsg.textContent = preview.length
+          ? `✓ '${file.name}'에서 하이라이트 문장 ${preview.length}개를 감지했습니다! 아래 [불러오기] 버튼을 눌러주세요.`
+          : "⚠️ 파일에서 영어 하이라이트 문장을 찾지 못했습니다.";
+      };
+      reader.readAsText(file, "utf-8");
+    };
+
+    hlDrop.addEventListener("click", () => hlFileIn.click());
+    hlFileIn.addEventListener("change", (e) => {
+      if (e.target.files && e.target.files[0]) readHighlightFile(e.target.files[0]);
+    });
+    hlDrop.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      hlDrop.classList.add("dragover");
+    });
+    hlDrop.addEventListener("dragleave", () => hlDrop.classList.remove("dragover"));
+    hlDrop.addEventListener("drop", (e) => {
+      e.preventDefault();
+      hlDrop.classList.remove("dragover");
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+        readHighlightFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    document.getElementById("btnImportHighlightsConfirm").addEventListener("click", () => {
+      const raw = hlTextarea.value.trim();
+      if (!raw) {
+        hlMsg.style.color = "#fca5a5";
+        hlMsg.textContent = "⚠️ 킨들 하이라이트 파일을 선택하거나 문장을 붙여넣어 주세요.";
+        return;
+      }
+      const parsedItems = window.KINDLE_ANALYZER
+        ? window.KINDLE_ANALYZER.parseKindleHighlightsFile(raw, loadedHighlightFileName)
+        : [];
+      if (!parsedItems.length) {
+        hlMsg.style.color = "#fca5a5";
+        hlMsg.textContent = "⚠️ 추출할 영어 하이라이트 문장이 없습니다.";
+        return;
+      }
+
+      // Add in reverse order so the first highlight stays at the top (#1)
+      for (let i = parsedItems.length - 1; i >= 0; i--) {
+        pushKindleHistory(parsedItems[i].passage, parsedItems[i].book);
+      }
+
+      hlModal.classList.remove("open");
+      hlTextarea.value = "";
+      loadKindlePassageItem(parsedItems[0].passage, parsedItems[0].book, false);
+      showToastBanner("success", `🎨 킨들 하이라이트 ${parsedItems.length}문장을 불러왔습니다! [◀ 이전 / 다음 ▶]으로 순서대로 복습해 보세요.`, "");
+    });
+
+    // 6. Book Title & AI Key Controls
     const bookIn = document.getElementById("kindleBookTitleInput");
     bookIn.addEventListener("change", () => {
       kindleBookTitle = bookIn.value.trim();
@@ -1059,7 +1524,7 @@
       const msgEl = document.getElementById("kindleAiKeyMsg");
       msgEl.textContent = kindleAiKey
         ? "✓ 원서 AI 키가 저장되었습니다! 현재 문장을 즉시 정밀 분석합니다."
-        : "AI 키가 삭제되었습니다 (내장 구문 분석기 작동).";
+        : "AI 키가 삭제되었습니다 (무료 내장 번역·사전·구문 분석기 작동).";
       if (kindleAiKey && activeKindlePassage) {
         loadKindlePassageItem(activeKindlePassage, kindleBookTitle, false);
       }
@@ -1081,7 +1546,7 @@
         localStorage.setItem(STORAGE_KINDLE_BOOK_KEY, kindleBookTitle);
         document.getElementById("kindleBookTitleInput").value = kindleBookTitle;
       }
-      loadKindlePassageItem(parsed.passage || raw, kindleBookTitle, false);
+      handleIncomingPassageOrWord(parsed.passage || raw, kindleBookTitle, false);
     };
 
     document.getElementById("btnAnalyzeKindle").addEventListener("click", runManualAnalyze);
@@ -1092,19 +1557,25 @@
       }
     });
 
-    document.getElementById("btnKindleTtsNormal").addEventListener("click", () => speakKindlePassage(1.0));
-    document.getElementById("btnKindleTtsSlow").addEventListener("click", () => speakKindlePassage(0.8));
+    document.getElementById("btnKindleTtsNormal").addEventListener("click", () =>
+      speakEnglishText(document.getElementById("kindleInputArea").value || activeKindlePassage, 1.0)
+    );
+    document.getElementById("btnKindleTtsSlow").addEventListener("click", () =>
+      speakEnglishText(document.getElementById("kindleInputArea").value || activeKindlePassage, 0.8)
+    );
     document.getElementById("btnKindleStopTts").addEventListener("click", () => {
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     });
 
+    document.getElementById("btnHistoryPrev").addEventListener("click", () => stepKindleHistory(-1));
+    document.getElementById("btnHistoryNext").addEventListener("click", () => stepKindleHistory(1));
     document.getElementById("btnClearKindleHistory").addEventListener("click", () => {
       kindleHistory = [];
       saveJSON(STORAGE_KINDLE_HISTORY_KEY, kindleHistory);
       renderKindleHistoryList();
     });
 
-    // Vocab & Notion Modal
+    // 7. Vocab, Notion & Full Backup/Restore Modal
     const vocabModal = document.getElementById("vocabModal");
     const openVocab = () => {
       renderSavedVocabModal();
@@ -1114,6 +1585,18 @@
     document.getElementById("btnOpenNotionFromKindle").addEventListener("click", openVocab);
     document.getElementById("btnCloseVocabModal").addEventListener("click", () => {
       vocabModal.classList.remove("open");
+    });
+
+    document.getElementById("btnBackupJson").addEventListener("click", exportFullBackupJson);
+    const restoreFileIn = document.getElementById("restoreJsonFileInput");
+    document.getElementById("btnRestoreJsonTrigger").addEventListener("click", () => restoreFileIn.click());
+    restoreFileIn.addEventListener("change", (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => importFullBackupJson(String(r.result || ""));
+      r.readAsText(f, "utf-8");
+      restoreFileIn.value = "";
     });
 
     document.querySelectorAll(".vocab-filter-tab").forEach((tab) => {
@@ -1213,7 +1696,7 @@
     });
   }
 
-  // ==================== Boot Directly Into Kindle English Book Studio ====================
+  // ==================== Boot ====================
   function bootKindleStudio() {
     const bookIn = document.getElementById("kindleBookTitleInput");
     if (bookIn && kindleBookTitle) bookIn.value = kindleBookTitle;
