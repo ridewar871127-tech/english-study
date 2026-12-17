@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>🎧 Ch.02 — 뜻밖의 합격 전화와 숨긴 과거 | The Housemaid</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --card: #111827;
+      --card-2: #161f33;
+      --border: #25324a;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --amber: #f59e0b;
+      --indigo: #818cf8;
+      --green: #34d399;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      background: radial-gradient(circle at top right, #1e1b4b 0%, var(--bg) 42%);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 12px 14px calc(56px + env(safe-area-inset-bottom));
+    }
+    .wrap { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .nav-link {
+      color: #c7d2fe;
+      text-decoration: none;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid #334155;
+      border-radius: 9px;
+      padding: 6px 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .hero {
+      background: linear-gradient(135deg, rgba(245,158,11,0.16), rgba(99,102,241,0.14));
+      border: 1px solid rgba(245,158,11,0.45);
+      border-radius: 16px;
+      padding: 16px 17px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #fde68a;
+      background: rgba(245,158,11,0.2);
+      border: 1px solid rgba(245,158,11,0.45);
+      border-radius: 999px;
+      padding: 3px 10px;
+      margin-bottom: 7px;
+    }
+    h1 { margin: 0 0 5px; font-size: 20px; line-height: 1.3; }
+    .sub { margin: 0; color: #cbd5e1; font-size: 12.5px; }
+
+    /* Sticky persistent player — NEVER unloads on scroll! */
+    .player-sticky {
+      position: -webkit-sticky;
+      position: sticky;
+      top: calc(6px + env(safe-area-inset-top));
+      z-index: 100;
+      background: rgba(15, 23, 42, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(129, 140, 248, 0.65);
+      border-radius: 15px;
+      padding: 12px 13px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+    }
+    .player-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #c7d2fe;
+      font-weight: 700;
+      margin-bottom: 6px;
+      gap: 6px;
+    }
+    .resume-pill {
+      font-size: 11px;
+      color: #6ee7b7;
+      font-weight: 600;
+    }
+    audio { width: 100%; height: 42px; border-radius: 8px; display: block; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .btn-group { display: flex; gap: 5px; flex-wrap: wrap; }
+    button, .dl-btn {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    button:active, .dl-btn:active { transform: scale(0.96); }
+    button.active {
+      background: rgba(99, 102, 241, 0.32);
+      border-color: var(--indigo);
+      color: #e0e7ff;
+    }
+    .tip-bar {
+      font-size: 11.5px;
+      color: #93c5fd;
+      margin-top: 7px;
+      line-height: 1.45;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 15px;
+    }
+    .card h2 {
+      margin: 0 0 11px;
+      font-size: 15.5px;
+      color: #fde68a;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    ul.pts { margin: 0; padding-left: 18px; color: #e2e8f0; font-size: 14px; }
+    ul.pts li { margin-bottom: 7px; }
+    .focus-box {
+      margin-top: 12px;
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.32);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+    .focus-box strong.ftitle { display: block; color: #fcd34d; margin-bottom: 5px; }
+
+    .line-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 12px 13px;
+      margin-bottom: 9px;
+    }
+    .line-en { font-size: 15px; font-weight: 600; color: #fff; margin-bottom: 5px; cursor: pointer; }
+    .line-ko { font-size: 13.5px; color: #cbd5e1; margin-bottom: 4px; }
+    .line-tip { font-size: 12px; color: #93c5fd; }
+    .hide-ko .line-ko { filter: blur(6px); user-select: none; cursor: pointer; transition: filter 0.2s; }
+    .hide-ko .line-ko.revealed { filter: none; }
+
+    .vocab-item {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 11px 13px;
+      margin-bottom: 8px;
+    }
+    .vocab-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer; }
+    .vocab-term { font-size: 15px; font-weight: 700; color: #fcd34d; }
+    .vocab-pos {
+      font-size: 11px;
+      color: #c7d2fe;
+      background: rgba(99, 102, 241, 0.22);
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .vocab-meaning { font-size: 13.5px; color: #e2e8f0; margin-top: 5px; font-weight: 600; }
+    .vocab-nuance { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+    .vocab-ex { font-size: 12.5px; color: #cbd5e1; margin-top: 6px; border-top: 1px dashed #29364f; padding-top: 6px; cursor: pointer; }
+    .hide-vocab .vocab-body { display: none; }
+    .hide-vocab .vocab-item.open .vocab-body { display: block; }
+
+    .quiz-q {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 12px;
+      margin-bottom: 8px;
+      font-size: 13.5px;
+    }
+    .quiz-ans {
+      display: none;
+      margin-top: 7px;
+      color: var(--green);
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .note-foot { font-size: 11.5px; color: var(--muted); text-align: center; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav class="topbar">
+      <a class="nav-link" href="./index.html">📚 챕터 목록</a>
+      <div style="display:flex; gap:6px;">
+        <a class="nav-link" href="./ch01.html">◀ Ch.01</a>
+        <a class="nav-link" href="./ch03.html">Ch.03 ▶</a>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <span class="badge">🎧 The Housemaid · 07:31 · AI 2인 진행</span>
+      <h1>Ch.02 — 뜻밖의 합격 전화와 숨긴 과거</h1>
+      <p class="sub">Freida McFadden · 스크롤해도 상단 고정 · 스포일러 없음</p>
+    </header>
+
+    <section class="player-sticky" aria-label="고정 오디오 플레이어">
+      <div class="player-head">
+        <span>🎙️ 한·영 출근길 오디오 (07:31)</span>
+        <span class="resume-pill" id="resumePill"></span>
+      </div>
+      <audio id="audio" controls preload="metadata" playsinline src="./Ch02_%EC%B6%9C%EA%B7%BC%EA%B8%B8_%EC%98%A4%EB%94%94%EC%98%A4.mp3"></audio>
+      <div class="controls">
+        <div class="btn-group">
+          <button type="button" onclick="skip(-10)">⏪ -10초</button>
+          <button type="button" onclick="skip(10)">⏩ +10초</button>
+          <a class="dl-btn" href="./Ch02_%EC%B6%9C%EA%B7%BC%EA%B8%B8_%EC%98%A4%EB%94%94%EC%98%A4.mp3" download>⬇ 저장</a>
+        </div>
+        <div class="btn-group" id="speedBtns">
+          <button type="button" onclick="setRate(0.85, this)">0.85x</button>
+          <button type="button" class="active" onclick="setRate(1.0, this)">1.0x</button>
+          <button type="button" onclick="setRate(1.15, this)">1.15x</button>
+          <button type="button" onclick="setRate(1.3, this)">1.3x</button>
+        </div>
+      </div>
+      <div class="tip-bar">💡 노션 앱 안에서 열었다면 <strong>Safari / Chrome으로 열기</strong>를 누르면 화면을 꺼도 계속 재생됩니다.</div>
+    </section>
+
+    <section class="card">
+      <h2>📖 1. 줄거리 &amp; 읽기 포인트</h2>
+      <ul class="pts" id="summaryList"></ul>
+      <div class="focus-box" id="focusBox" style="display:none;">
+        <strong class="ftitle">👀 킨들 원서 읽을 때 주목할 포인트</strong>
+        <ul class="pts" id="focusList"></ul>
+      </div>
+    </section>
+
+    <section class="card" id="storyCard">
+      <h2>
+        <span>🎧 2. 쉬운 영어 스토리 요약</span>
+        <button type="button" id="btnToggleKo" onclick="toggleKo()">🙈 해석 가리기</button>
+      </h2>
+      <div id="storyList"></div>
+    </section>
+
+    <section class="card" id="vocabCard">
+      <h2>
+        <span>✨ 3. 핵심 표현 · 어휘 10선</span>
+        <button type="button" id="btnToggleVocab" onclick="toggleVocab()">🙈 암기 모드</button>
+      </h2>
+      <div id="vocabList"></div>
+    </section>
+
+    <section class="card">
+      <h2>🧠 4. 출근길 1분 미니 퀴즈</h2>
+      <div id="quizList"></div>
+    </section>
+
+    <p class="note-foot">
+      ※ 저작권 보호를 위해 원서 원문을 복제하지 않고 자체 작성한 요약·오리지널 예문으로 구성했습니다.<br />
+      원문 전체 낭독은 스마트폰 Kindle 앱의 <strong>Assistive Reader</strong> 또는 <strong>Audible</strong>을 함께 이용해 주세요.
+    </p>
+  </div>
+
+  <script>
+    const DATA = {"book": "The Housemaid", "author": "Freida McFadden", "chapter": 2, "title": "Ch.02 — 뜻밖의 합격 전화와 숨긴 과거", "opening_ko": ["안녕하세요, 좋은 아침이에요! 오늘도 가볍게 듣는 출근길 영어원서 브리핑입니다.", "오늘은 프리다 맥파든의 심리 스릴러, 더 하우스메이드 두 번째 장을 함께 살펴볼게요.", "챕터 쓰리 이후의 스포일러는 전혀 넣지 않았고요. 오늘 챕터의 핵심 줄거리와 쉬운 영어 스토리 다섯 문장, 그리고 꼭 알아두면 좋은 표현 열 가지까지 차근차근 들려드릴게요."], "summary_audio_ko": ["먼저 첫 번째 파트, 챕터 투 줄거리와 읽기 포인트예요.", "긴장되었던 면접이 끝난 뒤, 밀리에게 드디어 집주인 니나 윈체스터의 전화가 걸려옵니다.", "니나는 밀리가 정말 마음에 들었다며 입주 가사도우미 자리를 정식으로 제안해요.", "차 안에서 버티며 하루하루 막막했던 밀리에게는 방과 월급이 함께 주어지는, 말 그대로 생명줄 같은 합격 소식이었죠.", "당연히 밀리는 기쁜 마음으로 제안을 받아들이고, 당장 내일부터 출근할 세부 일정을 맞춥니다.", "그런데 벅찬 안도감 사이로, 밀리 머릿속에 묵직한 의문 하나가 스쳐 지나가요.", "니나가 추천인을 확인하거나 철저한 신원 조회를 전혀 하지 않은 것 같았거든요.", "만약 니나가 조금이라도 꼼꼼히 조사했더라면 바로 드러났을 밀리의 진짜 비밀이, 바로 이 챕터의 마지막에서 공개됩니다.", "밀리는 지난 십 년 동안 교도소에서 복역한 전과가 있었던 거예요.", "기쁨과 안도, 그리고 언제 들킬지 모른다는 서늘한 불안이 한꺼번에 교차하면서 챕터 투가 강렬하게 마무리됩니다.", "원서를 읽으실 때는 밀리가 느낀 안도감이 마지막 문장 하나로 어떻게 팽팽한 긴장감으로 바뀌는지 그 리듬을 꼭 느껴보세요."], "summary_bullets": [{"label": "뜻밖의 합격 전화", "text": "면접을 마친 뒤 밀리는 니나 윈체스터로부터 입주 가사도우미 자리를 공식적으로 제안받는 전화를 받습니다."}, {"label": "생명줄 같은 기회", "text": "낡은 차 안에서 지내던 밀리에게 숙식과 안정적인 급여가 보장되는 이 일자리는 인생을 다시 세울 마지막 기회처럼 느껴집니다."}, {"label": "빠진 신원 조회", "text": "밀리는 내일 출근 일정을 조율하며 기뻐하는 한편, 부유한 니나가 추천인 확인이나 철저한 신원 조회를 제대로 하지 않았다는 사실에 놀라고 안도합니다."}, {"label": "밀리의 결정적 비밀 (Ch.2 핵심)", "text": "챕터 마지막에서 밀리가 끝까지 숨기고 싶었던 과거가 드러납니다. 그녀는 지난 10년간 교도소에서 복역한 뒤 새 삶을 간절히 바라고 있던 것입니다."}], "focus_points": [{"label": "안도에서 불안으로의 전환", "text": "합격의 기쁨에 들뜬 분위기가 챕터 끝자락에서 단번에 서늘한 긴장감으로 바뀌는 스릴러 특유의 템포"}, {"label": "신원 조회의 미스터리", "text": "부유한 가정이 왜 집 안에 들일 직원의 경력을 꼼꼼히 확인하지 않았을까 하는 의문(앞으로의 핵심 떡밥!)"}, {"label": "취업·면접 실전 영어", "text": "합격 제안, 신원 조회, 추천인 등 현실 영어에서도 매우 자주 쓰이는 표현들이 가득 등장"}], "stories": [{"en": "Soon after the interview, Millie receives an unexpected phone call from Nina offering her the live-in job.", "ko": "면접 직후, 밀리는 니나로부터 입주 가사도우미 자리를 제안하는 뜻밖의 전화를 받습니다.", "tip": "phone call ... offering her ~ = '~을 제안하는 전화' (현재분사 후치수식)"}, {"en": "For someone who has been sleeping in an old car, a private room and a steady paycheck feel like a lifeline.", "ko": "낡은 차에서 자던 사람에게 개인 방과 안정적인 월급은 말 그대로 생명줄처럼 느껴집니다.", "tip": "feel like a lifeline = 생명줄(구세주)처럼 느껴지다"}, {"en": "Millie eagerly accepts the offer and works out the final details for starting work the very next day.", "ko": "밀리는 기꺼이 제안을 수락하고 바로 다음 날 출근하기 위한 세부 일정을 조율합니다.", "tip": "work out the details = 세부 사항을 조율·정리하다"}, {"en": "Yet beneath her relief, she is stunned that Nina apparently skipped running a thorough background check.", "ko": "하지만 안도감 아래에서, 그녀는 니나가 철저한 신원 조회를 건너뛴 듯하다는 사실에 깜짝 놀랍니다.", "audio_ko": "하지만 안도감 아래에서, 그녀는 니나가 철저한 신원 조회를 건너뛴 듯하다는 사실에 깜짝 놀랍니다. 여기서 런 어 백그라운드 체크는 신원 조회를 실시하다는 자주 쓰는 표현이에요.", "tip": "run a background check = 신원 조회를 실시하다"}, {"en": "If Nina had checked more closely, she would have discovered that Millie spent the past decade behind bars.", "ko": "만약 니나가 더 꼼꼼히 확인했더라면, 밀리가 지난 10년을 감옥에서 보냈다는 사실을 알게 되었을 것입니다.", "tip": "If + had p.p., would have p.p. (가정법 과거완료: '과거에 ~했더라면 …했을 텐데')"}], "vocabs": [{"term": "lifeline", "pos": "명사", "meaning": "생명줄, 구원의 손길", "nuance": "절박한 상황에서 위기를 넘기게 해 주는 결정적 도움", "example_en": "That part-time job became a lifeline while I paid off my debt.", "example_ko": "그 아르바이트는 내가 빚을 갚는 동안 생명줄이 되어 주었다.", "audio_ko": "생명줄, 구원의 손길이라는 뜻이에요."}, {"term": "steady paycheck", "pos": "명사구", "meaning": "안정적인 월급(급여)", "nuance": "일정하게 들어오는 수입을 가리키는 실생활 핵심 표현", "example_en": "Having a steady paycheck gave her peace of mind.", "example_ko": "안정적인 월급이 생기니 그녀는 마음의 평화를 얻었다.", "audio_ko": "안정적인 월급, 급여를 뜻합니다."}, {"term": "eagerly", "pos": "부사", "meaning": "간절히, 기꺼이, 열렬히", "nuance": "무언가를 기다렸다는 듯 반갑게 반응할 때", "example_en": "She eagerly accepted the invitation to join the project.", "example_ko": "그녀는 그 프로젝트에 합류하자는 제안을 기꺼이 수락했다.", "audio_ko": "간절히, 기꺼이라는 부사예요."}, {"term": "work out the details", "pos": "구동사구", "meaning": "세부 사항을 조율하다(정하다)", "nuance": "일정·조건 등을 서로 맞추어 확정할 때 자주 사용", "example_en": "Let us call tomorrow morning to work out the details.", "example_ko": "세부 사항을 조율하려고 내일 아침에 통화합시다.", "audio_ko": "세부 사항을 조율하다, 정하다라는 표현이에요."}, {"term": "beneath", "pos": "전치사", "meaning": "~의 아래에, ~의 이면에", "nuance": "물리적 아래뿐 아니라 겉으로 드러난 감정 속 숨은 마음 묘사에 자주 씀", "example_en": "Beneath his calm smile, he was actually very nervous.", "example_ko": "차분한 미소 이면에, 그는 사실 매우 긴장하고 있었다.", "audio_ko": "무엇의 아래에, 이면에라는 전치사입니다."}, {"term": "stunned", "pos": "형용사", "meaning": "깜짝 놀란, 망연자실한", "nuance": "surprised보다 훨씬 강하게 멍해질 정도로 놀란 느낌", "example_en": "Everyone was stunned when the quiet candidate won the prize.", "example_ko": "조용하던 후보가 상을 받자 모두가 깜짝 놀랐다.", "audio_ko": "깜짝 놀란, 멍해질 정도로 놀란이라는 형용사예요."}, {"term": "apparently", "pos": "부사", "meaning": "보아하니, 겉보기에는, 분명히", "nuance": "직접 확인하진 않았지만 정황상 그렇게 보일 때", "example_en": "Apparently, nobody noticed the small mistake in the report.", "example_ko": "보아하니 보고서의 작은 실수를 아무도 눈치채지 못한 것 같다.", "audio_ko": "보아하니, 겉보기에는이라는 부사입니다."}, {"term": "thorough", "pos": "형용사", "meaning": "철저한, 꼼꼼한", "nuance": "발음 주의! [써로우] (through [쓰루]와 헷갈리기 쉬움)", "example_en": "The doctor performed a thorough check before clearing him.", "example_ko": "의사는 그에게 괜찮다고 말하기 전에 철저한 검사를 진행했다.", "audio_ko": "철저한, 꼼꼼한이라는 형용사예요. 발음은 써로우입니다."}, {"term": "background check", "pos": "명사구", "meaning": "신원 조회, 경력 조회", "nuance": "run a background check(신원 조회를 하다)로 짝지어 외우기", "example_en": "Most schools require a background check for new staff.", "example_ko": "대부분의 학교는 신입 직원에게 신원 조회를 요구한다.", "audio_ko": "신원 조회, 경력 조회라는 명사구예요."}, {"term": "behind bars", "pos": "관용구", "meaning": "감옥에 갇혀 있는, 수감 중인", "nuance": "in prison을 뉴스·소설에서 자주 바꿔 쓰는 생생한 표현 (bars = 철창)", "example_en": "He spent several years behind bars before starting over.", "example_ko": "그는 다시 시작하기 전 몇 년을 감옥에서 보냈다.", "audio_ko": "감옥에 갇혀 있는, 수감 중인이라는 관용구예요."}], "quiz": [{"question": "\"신원 조회를 실시하다\"를 영어 표현으로 말하면?", "answer": "run a background check"}, {"question": "through(통과하여)와 철자가 비슷하지만 \"철저한, 꼼꼼한\"이라는 뜻의 형용사는?", "answer": "thorough [써로우]"}, {"question": "소설과 뉴스에서 \"감옥에 갇혀 있는(수감 중인)\"을 뜻할 때 자주 쓰는 관용구는?", "answer": "behind bars"}], "closing_ko": ["오늘도 정말 수고 많으셨어요! 챕터 투 출근길 브리핑은 여기까지입니다.", "이제 킨들 앱에서 챕터 투를 직접 읽으시거나, 어시스티브 리더 기능으로 가볍게 들어보세요. 다음 평일 아침에는 챕터 쓰리로 찾아올게요!"]};
+    const POS_KEY = "commute_pos_" + (DATA.book || "book") + "_ch" + DATA.chapter;
+    const audio = document.getElementById("audio");
+    const resumePill = document.getElementById("resumePill");
+
+    function fmtTime(sec) {
+      sec = Math.max(0, Math.floor(sec || 0));
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return m + ":" + String(s).padStart(2, "0");
+    }
+
+    // Auto-save & resume playback position
+    audio.addEventListener("loadedmetadata", () => {
+      try {
+        const saved = parseFloat(localStorage.getItem(POS_KEY) || "0");
+        if (saved > 5 && audio.duration && saved < audio.duration - 5) {
+          audio.currentTime = saved;
+          resumePill.textContent = "이어듣기 " + fmtTime(saved);
+        }
+      } catch (_) {}
+    });
+    audio.addEventListener("timeupdate", () => {
+      if (audio.currentTime > 3) {
+        try { localStorage.setItem(POS_KEY, String(Math.floor(audio.currentTime))); } catch (_) {}
+      }
+    });
+    audio.addEventListener("ended", () => {
+      try { localStorage.removeItem(POS_KEY); } catch (_) {}
+      resumePill.textContent = "✓ 완청!";
+    });
+
+    function skip(sec) {
+      audio.currentTime = Math.max(0, Math.min(audio.duration || 99999, audio.currentTime + sec));
+    }
+    function setRate(r, btn) {
+      audio.playbackRate = r;
+      document.querySelectorAll("#speedBtns button").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+    }
+
+    // Lock-screen / Bluetooth MediaSession controls (iOS Safari & Android Chrome)
+    if ("mediaSession" in navigator) {
+      const setupMeta = () => {
+        try {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: DATA.title || ("Chapter " + DATA.chapter),
+            artist: (DATA.book || "The Housemaid") + " · 출근길 브리핑",
+            album: DATA.author || "Freida McFadden"
+          });
+        } catch (_) {}
+      };
+      audio.addEventListener("play", setupMeta);
+      setupMeta();
+      const bind = (act, fn) => { try { navigator.mediaSession.setActionHandler(act, fn); } catch (_) {} };
+      bind("play", () => audio.play());
+      bind("pause", () => audio.pause());
+      bind("seekbackward", (d) => skip(-(d && d.seekOffset ? d.seekOffset : 10)));
+      bind("seekforward", (d) => skip(d && d.seekOffset ? d.seekOffset : 10));
+      bind("seekto", (d) => { if (d && typeof d.seekTime === "number") audio.currentTime = d.seekTime; });
+    }
+
+    function toggleKo() {
+      const card = document.getElementById("storyCard");
+      const btn = document.getElementById("btnToggleKo");
+      const hidden = card.classList.toggle("hide-ko");
+      document.querySelectorAll(".line-ko").forEach(el => el.classList.remove("revealed"));
+      btn.textContent = hidden ? "👀 해석 보기" : "🙈 해석 가리기";
+    }
+    function toggleVocab() {
+      const card = document.getElementById("vocabCard");
+      const btn = document.getElementById("btnToggleVocab");
+      const hidden = card.classList.toggle("hide-vocab");
+      document.querySelectorAll(".vocab-item").forEach(el => el.classList.remove("open"));
+      btn.textContent = hidden ? "👀 전체 뜻 보기" : "🙈 암기 모드";
+    }
+    function speakEn(text) {
+      if (!("speechSynthesis" in window)) return;
+      if (!audio.paused) audio.pause();
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "en-US";
+      u.rate = 0.92;
+      const voices = window.speechSynthesis.getVoices();
+      const best = voices.find(v => v.lang === "en-US" && /Natural|Aria|Jenny|Guy|Google/i.test(v.name));
+      if (best) u.voice = best;
+      window.speechSynthesis.speak(u);
+    }
+
+    // Render summary
+    const sumUl = document.getElementById("summaryList");
+    (DATA.summary_bullets || []).forEach(b => {
+      const li = document.createElement("li");
+      const st = document.createElement("strong");
+      st.textContent = b.label + ": ";
+      li.appendChild(st);
+      li.appendChild(document.createTextNode(b.text));
+      sumUl.appendChild(li);
+    });
+
+    if (DATA.focus_points && DATA.focus_points.length) {
+      document.getElementById("focusBox").style.display = "block";
+      const fUl = document.getElementById("focusList");
+      DATA.focus_points.forEach(p => {
+        const li = document.createElement("li");
+        const st = document.createElement("strong");
+        st.textContent = p.label + ": ";
+        li.appendChild(st);
+        li.appendChild(document.createTextNode(p.text));
+        fUl.appendChild(li);
+      });
+    }
+
+    // Render story lines
+    const sList = document.getElementById("storyList");
+    (DATA.stories || []).forEach((s, i) => {
+      const div = document.createElement("div");
+      div.className = "line-box";
+      const enEl = document.createElement("div");
+      enEl.className = "line-en";
+      enEl.textContent = (i + 1) + ". " + s.en + " 🔊";
+      enEl.addEventListener("click", () => speakEn(s.en));
+      const koEl = document.createElement("div");
+      koEl.className = "line-ko";
+      koEl.textContent = s.ko;
+      koEl.addEventListener("click", () => koEl.classList.toggle("revealed"));
+      div.appendChild(enEl);
+      div.appendChild(koEl);
+      if (s.tip) {
+        const tipEl = document.createElement("div");
+        tipEl.className = "line-tip";
+        tipEl.textContent = "💡 " + s.tip;
+        div.appendChild(tipEl);
+      }
+      sList.appendChild(div);
+    });
+
+    // Render vocab flashcards
+    const vList = document.getElementById("vocabList");
+    (DATA.vocabs || []).forEach((v, i) => {
+      const div = document.createElement("div");
+      div.className = "vocab-item";
+      const top = document.createElement("div");
+      top.className = "vocab-top";
+      const term = document.createElement("span");
+      term.className = "vocab-term";
+      term.textContent = (i + 1) + ". " + v.term + " 🔊";
+      const pos = document.createElement("span");
+      pos.className = "vocab-pos";
+      pos.textContent = v.pos || "";
+      top.appendChild(term);
+      top.appendChild(pos);
+      top.addEventListener("click", () => {
+        if (document.getElementById("vocabCard").classList.contains("hide-vocab")) {
+          div.classList.toggle("open");
+        }
+        speakEn(v.term);
+      });
+
+      const body = document.createElement("div");
+      body.className = "vocab-body";
+      const mEl = document.createElement("div");
+      mEl.className = "vocab-meaning";
+      mEl.textContent = v.meaning || "";
+      body.appendChild(mEl);
+      if (v.nuance) {
+        const nEl = document.createElement("div");
+        nEl.className = "vocab-nuance";
+        nEl.textContent = v.nuance;
+        body.appendChild(nEl);
+      }
+      const exEl = document.createElement("div");
+      exEl.className = "vocab-ex";
+      const exStrong = document.createElement("strong");
+      exStrong.textContent = (v.example_en || "") + " 🔊";
+      exEl.appendChild(exStrong);
+      exEl.appendChild(document.createElement("br"));
+      exEl.appendChild(document.createTextNode(v.example_ko || ""));
+      exEl.addEventListener("click", () => speakEn(v.example_en || ""));
+      body.appendChild(exEl);
+
+      div.appendChild(top);
+      div.appendChild(body);
+      vList.appendChild(div);
+    });
+
+    // Render quiz
+    const qList = document.getElementById("quizList");
+    (DATA.quiz || []).forEach((q, i) => {
+      const div = document.createElement("div");
+      div.className = "quiz-q";
+      const qt = document.createElement("div");
+      const qb = document.createElement("strong");
+      qb.textContent = "Q" + (i + 1) + ". ";
+      qt.appendChild(qb);
+      qt.appendChild(document.createTextNode(q.question));
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.style.marginTop = "6px";
+      btn.textContent = "정답 확인";
+      const ans = document.createElement("div");
+      ans.className = "quiz-ans";
+      ans.textContent = q.answer;
+      btn.addEventListener("click", () => {
+        ans.style.display = ans.style.display === "block" ? "none" : "block";
+      });
+      div.appendChild(qt);
+      div.appendChild(btn);
+      div.appendChild(ans);
+      qList.appendChild(div);
+    });
+  </script>
+</body>
+</html>

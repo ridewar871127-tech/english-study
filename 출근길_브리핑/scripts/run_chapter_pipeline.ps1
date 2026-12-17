@@ -89,19 +89,35 @@ function Invoke-SafeGitPush([string]$CommitMsg) {
     }
 }
 
+# Collect durations for all MP3s in BookDir and regenerate sticky mobile player HTML + index.html
+$durPairs = New-Object System.Collections.Generic.List[string]
+Get-ChildItem -Path $BookDir -Filter "Ch*_출근길_오디오.mp3" -ErrorAction SilentlyContinue | ForEach-Object {
+    if ($_.Name -match '^Ch(\d+)_') {
+        $n = [int]$matches[1]
+        $it = $folder.ParseName($_.Name)
+        $rd = if ($it) { ($folder.GetDetailsOf($it, 27) -replace '^00:', '').Trim() } else { "" }
+        if ($rd) { $durPairs.Add("$n=$rd") }
+    }
+}
+$durArg = $durPairs -join ","
+Write-Output "=== [1c/3] Rendering sticky mobile player HTML & chapter index ==="
+Invoke-Logged $Py @((Join-Path $ScriptDir "render_player_html.py"), "--book-dir", $BookDir, "--durations", $durArg) "Render HTML player"
+
 if (-not $SkipGitPush) {
-    Write-Output "=== [2/3] Pushing MP3 & spec to GitHub ==="
+    Write-Output "=== [2/3] Pushing MP3, player HTML & spec to GitHub ==="
     Invoke-SafeGitPush "Add $bookSlug $chTag morning commute briefing"
 }
 
 $encRoot = [System.Uri]::EscapeDataString("출근길_브리핑")
 $encBook = [System.Uri]::EscapeDataString($bookSlug)
 $encFile = [System.Uri]::EscapeDataString($mp3Name)
+$chHtmlName = "ch{0:D2}.html" -f $chNum
 $audioUrl = "https://raw.githubusercontent.com/ridewar871127-tech/english-study/main/$encRoot/$encBook/$encFile"
+$playerUrl = "https://ridewar871127-tech.github.io/english-study/$encRoot/$encBook/$chHtmlName"
 
-Write-Output "=== [3/3] Publishing to Notion ($audioUrl) ==="
+Write-Output "=== [3/3] Publishing to Notion ($playerUrl) ==="
 $progPath = Join-Path $BookDir "progress.json"
-Invoke-Logged $Py @((Join-Path $ScriptDir "publish_to_notion.py"), "--spec", $SpecPath, "--audio-url", $audioUrl, "--duration", $durShort, "--progress", $progPath) "Notion publish"
+Invoke-Logged $Py @((Join-Path $ScriptDir "publish_to_notion.py"), "--spec", $SpecPath, "--audio-url", $audioUrl, "--player-url", $playerUrl, "--duration", $durShort, "--progress", $progPath) "Notion publish"
 
 if (-not $SkipGitPush) {
     Invoke-SafeGitPush "Update $bookSlug progress tracker after publishing $chTag"

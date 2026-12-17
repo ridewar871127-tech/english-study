@@ -145,7 +145,7 @@ def ensure_database(cfg: dict, cfg_path: str) -> str:
     return db_id
 
 
-def build_blocks(spec: dict, audio_url: str, duration_str: str):
+def build_blocks(spec: dict, audio_url: str, duration_str: str, player_url: str = ""):
     blocks = []
     ch = spec["chapter"]
     book = spec.get("book", "The Housemaid")
@@ -163,6 +163,23 @@ def build_blocks(spec: dict, audio_url: str, duration_str: str):
             color="blue_background",
         )
     )
+
+    # Prominent Sticky Mobile Player callout (scroll-safe & lock-screen-safe!)
+    if player_url:
+        blocks.append(
+            callout(
+                "📱",
+                [
+                    {
+                        "type": "text",
+                        "text": {"content": f"스크롤·화면꺼짐에도 안 끊기는 전용 플레이어 열기 (Ch.{ch:02d}) →", "link": {"url": player_url}},
+                        "annotations": {"bold": True, "italic": False, "strikethrough": False, "underline": True, "code": False, "color": "purple"},
+                    },
+                    rt("\n※ 노션 기본 오디오는 스크롤하면 꺼질 수 있어요. 위 링크를 Safari / Chrome으로 열면 상단 고정 + 배속 + 이어듣기 + 잠금화면 재생이 모두 됩니다!", color="gray"),
+                ],
+                color="purple_background",
+            )
+        )
 
     # Native Notion audio player block (external HTTPS MP3 URL — bypasses Free plan 5MB upload cap!)
     if audio_url:
@@ -272,6 +289,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--spec", required=True)
     p.add_argument("--audio-url", default="")
+    p.add_argument("--player-url", default="")
     p.add_argument("--duration", default="08:00")
     p.add_argument("--date", default="")
     p.add_argument("--config", default=DEFAULT_CONFIG)
@@ -294,7 +312,7 @@ def main():
     book = spec.get("book", "The Housemaid")
     date_str = args.date or datetime.datetime.now().strftime("%Y-%m-%d")
 
-    blocks = build_blocks(spec, args.audio_url, args.duration)
+    blocks = build_blocks(spec, args.audio_url, args.duration, args.player_url)
     first_batch = blocks[:95]
     rest_batch = blocks[95:]
 
