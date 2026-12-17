@@ -587,6 +587,9 @@ def render_all(book_dir: str, durations: dict):
         with open(sf, "r", encoding="utf-8") as f:
             spec = json.load(f)
         ch = int(spec["chapter"])
+        mp3_check = os.path.join(book_dir, f"Ch{ch:02d}_출근길_오디오.mp3")
+        if not os.path.exists(mp3_check):
+            continue
         chapters.append((ch, spec))
     chapters.sort(key=lambda x: x[0])
 

@@ -7,7 +7,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-DEFAULT_CONFIG = r"C:\Users\User_PC\.gemini\config\notion_commute.json"
+DEFAULT_CONFIG = r"C:\Users\User_PC\AppData\Local\KindleCommute\notion_commute.json"
+FALLBACK_CONFIG = r"C:\Users\User_PC\.gemini\config\notion_commute.json"
 NOTION_VERSION = "2022-06-28"
 DB_TITLE = "🌅 출근길 원서 브리핑 — The Housemaid"
 
@@ -296,16 +297,19 @@ def main():
     p.add_argument("--progress", default=r"c:\Users\User_PC\Desktop\영어 듣기\출근길_브리핑\The_Housemaid\progress.json")
     args = p.parse_args()
 
-    if not os.path.exists(args.config):
-        raise FileNotFoundError(f"Notion 설정 파일이 없습니다: {args.config}")
+    cfg_path = args.config
+    if not os.path.exists(cfg_path) and os.path.exists(FALLBACK_CONFIG):
+        cfg_path = FALLBACK_CONFIG
+    if not os.path.exists(cfg_path):
+        raise FileNotFoundError(f"Notion 설정 파일이 없습니다: {cfg_path}")
 
-    with open(args.config, "r", encoding="utf-8") as f:
+    with open(cfg_path, "r", encoding="utf-8") as f:
         cfg = json.load(f)
     with open(args.spec, "r", encoding="utf-8") as f:
         spec = json.load(f)
 
     token = cfg["token"].strip()
-    db_id = ensure_database(cfg, args.config)
+    db_id = ensure_database(cfg, cfg_path)
 
     ch = int(spec["chapter"])
     title = spec.get("title") or f"Ch.{ch:02d} — Chapter {ch}"

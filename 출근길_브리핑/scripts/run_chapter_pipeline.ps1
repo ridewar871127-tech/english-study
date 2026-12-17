@@ -12,10 +12,10 @@ $env:PYTHONUNBUFFERED = "1"
 
 $RepoRoot = "c:\Users\User_PC\Desktop\영어 듣기"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$ScratchTools = "C:\Users\User_PC\.gemini\antigravity\brain\049e0bfb-a544-4824-b21e-5f42d575ee21\scratch\tools"
-$Py = Join-Path $ScratchTools "tts_venv\Scripts\python.exe"
-$Git = Join-Path $ScratchTools "mingit\cmd\git.exe"
-$GhExe = (Get-ChildItem (Join-Path $ScratchTools "gh") -Recurse -Filter "gh.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+$ToolsDir = Join-Path $RepoRoot ".tools"
+$Py = Join-Path $ToolsDir "tts_venv\Scripts\python.exe"
+$Git = Join-Path $ToolsDir "mingit\cmd\git.exe"
+$GhExe = (Get-ChildItem (Join-Path $ToolsDir "gh") -Recurse -Filter "gh.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
 
 function Invoke-Logged([string]$Exe, [string[]]$ArgList, [string]$Label) {
     $tmpLog = Join-Path $env:TEMP ("commute_" + [Guid]::NewGuid().ToString("N") + ".log")
@@ -65,8 +65,8 @@ function Invoke-SafeGitPush([string]$CommitMsg) {
     if (-not (Test-Path $Git) -or -not $GhExe) { Write-Output "SKIP_PUSH: git/gh not found"; return }
     Push-Location $RepoRoot
     try {
-        $secretHits = Get-ChildItem -Recurse -File -Exclude *.png,*.jpg,*.gif,*.ico,*.mp3,*.wav,*.m4a |
-            Where-Object { $_.FullName -notmatch '\\\.git\\' } |
+        $secretHits = Get-ChildItem -Recurse -File -Exclude *.png,*.jpg,*.gif,*.ico,*.mp3,*.wav,*.m4a,*.pyc,*.dll,*.pyd,*.exe,*.onnx |
+            Where-Object { $_.FullName -notmatch '\\\.git\\|\\\.tools\\|\\__pycache__\\' } |
             Select-String -Pattern '(AIzaSy[0-9A-Za-z_-]{20,}|ntn_[0-9A-Za-z]{20,}|secret_[0-9A-Za-z]{20,}|sk-[0-9A-Za-z]{20,}|AQ\.[0-9A-Za-z_-]{20,})'
         if ($secretHits) {
             Write-Output "ERROR: Secret pattern detected in repository! Aborting git push."
