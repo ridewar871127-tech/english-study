@@ -420,6 +420,9 @@ $MimeTypes = @{
     ".svg"  = "image/svg+xml"
     ".png"  = "image/png"
     ".ico"  = "image/x-icon"
+    ".mp3"  = "audio/mpeg"
+    ".m4a"  = "audio/mp4"
+    ".wav"  = "audio/wav"
 }
 
 function Get-YouTubeClipCaptions([string]$VideoId) {
