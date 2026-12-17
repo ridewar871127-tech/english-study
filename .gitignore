@@ -4,3 +4,8 @@ Desktop.ini
 .DS_Store
 *.log
 *.tmp
+.env
+.env.*
+*secret*.json
+notion_commute.json
+
