@@ -1,7 +1,7 @@
 {
   "book": "The Housemaid",
   "author": "Freida McFadden",
-  "last_published_chapter": 2,
+  "last_published_chapter": 3,
   "history": [
     {
       "chapter": 1,
@@ -16,7 +16,14 @@
       "date": "2026-12-17",
       "notion_page_id": "43997ce4-a87b-812c-927f-d4b6b2fa755e",
       "notion_url": "https://app.notion.com/p/Ch-02-43997ce4a87b812c927fd4b6b2fa755e"
+    },
+    {
+      "chapter": 3,
+      "title": "Ch.03 — 다락방의 바깥쪽 자물쇠와 불길한 경고",
+      "date": "2026-12-17",
+      "notion_page_id": "43997ce4-a87b-81eb-9564-dfbcc19d83c4",
+      "notion_url": "https://app.notion.com/p/Ch-03-43997ce4a87b81eb9564dfbcc19d83c4"
     }
   ],
-  "next_chapter": 3
+  "next_chapter": 4
 }
