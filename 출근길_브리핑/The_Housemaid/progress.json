@@ -1,7 +1,7 @@
 {
   "book": "The Housemaid",
   "author": "Freida McFadden",
-  "last_published_chapter": 1,
+  "last_published_chapter": 2,
   "history": [
     {
       "chapter": 1,
@@ -9,7 +9,14 @@
       "date": "2026-12-17",
       "notion_page_id": "43997ce4-a87b-8100-95e7-e58b7669a799",
       "notion_url": "https://app.notion.com/p/Ch-01-Millie-43997ce4a87b810095e7e58b7669a799"
+    },
+    {
+      "chapter": 2,
+      "title": "Ch.02 — 뜻밖의 합격 전화와 숨긴 과거",
+      "date": "2026-12-17",
+      "notion_page_id": "43997ce4-a87b-812c-927f-d4b6b2fa755e",
+      "notion_url": "https://app.notion.com/p/Ch-02-43997ce4a87b812c927fd4b6b2fa755e"
     }
   ],
-  "next_chapter": 2
+  "next_chapter": 3
 }
